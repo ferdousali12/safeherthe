@@ -1,5 +1,9 @@
 package com.example.safeher.ui.screens.home
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -9,6 +13,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.Send
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -17,18 +22,24 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.R
+import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SOSButton
 import com.example.safeher.components.SafeHerBottomNavBar
+import com.example.safeher.components.OpenStreetMapCard
 import com.example.safeher.components.SafetyStatusCard
 import com.example.safeher.presentation.home.HomeViewModel
+import com.example.safeher.services.LocationService
 import com.example.safeher.ui.theme.*
 import com.example.safeher.utils.DemoManager
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -40,10 +51,52 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     homeViewModel: HomeViewModel = viewModel()
 ) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val user by homeViewModel.user.collectAsState()
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
 
     val displayName = if (isDemoMode) DemoManager.demoUser.fullName else (user?.fullName ?: "Ayesha")
+
+    var currentLat by remember { mutableDoubleStateOf(0.0) }
+    var currentLng by remember { mutableDoubleStateOf(0.0) }
+    var isLocLoading by remember { mutableStateOf(false) }
+
+    var showPermissionDialog by remember { mutableStateOf(false) }
+
+    val fetchLocation = {
+        scope.launch {
+            isLocLoading = true
+            val hasPermission = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.ACCESS_FINE_LOCATION
+            ) == PackageManager.PERMISSION_GRANTED
+
+            if (hasPermission) {
+                val locService = LocationService(context)
+                val loc = locService.getCurrentLocation()
+                if (loc != null) {
+                    currentLat = loc.latitude
+                    currentLng = loc.longitude
+                }
+            } else {
+                showPermissionDialog = true
+            }
+            isLocLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        fetchLocation()
+    }
+
+    val locationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { isGranted ->
+        if (isGranted) {
+            fetchLocation()
+        }
+    }
 
     Scaffold(
         bottomBar = {
@@ -159,6 +212,19 @@ fun HomeScreen(
                 }
             }
 
+            // Live OpenStreetMap Preview Card with Refresh & Loading state
+            item {
+                OpenStreetMapCard(
+                    latitude = currentLat,
+                    longitude = currentLng,
+                    title = "Your Current Location",
+                    isLoading = isLocLoading,
+                    onRefreshLocation = {
+                        fetchLocation()
+                    }
+                )
+            }
+
             // Main Action Button: Start Safe Journey
             item {
                 Button(
@@ -174,7 +240,7 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.Center
                     ) {
                         Icon(
-                            imageVector = Icons.Default.Send,
+                            imageVector = Icons.AutoMirrored.Filled.Send,
                             contentDescription = null,
                             tint = Color.White,
                             modifier = Modifier.size(20.dp)
@@ -272,73 +338,19 @@ fun HomeScreen(
                 }
             }
 
-            // Recent Activity Section
-            item {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = "Recent Activity",
-                            fontSize = 16.sp,
-                            fontWeight = FontWeight.Bold,
-                            color = TextPrimary
-                        )
-                        Text(
-                            text = "See all →",
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            color = PrimaryPurple,
-                            modifier = Modifier.clickable { onNavigateToJourney() }
-                        )
-                    }
-
-                    Spacer(modifier = Modifier.height(8.dp))
-
-                    Card(
-                        shape = RoundedCornerShape(16.dp),
-                        colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .shadow(1.dp, RoundedCornerShape(16.dp))
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(16.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(28.dp)
-                                        .background(SuccessGreen, CircleShape),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                }
-                                Spacer(modifier = Modifier.width(12.dp))
-                                Text(
-                                    text = "Journey completed",
-                                    fontSize = 14.sp,
-                                    fontWeight = FontWeight.Medium,
-                                    color = TextPrimary
-                                )
-                            }
-                            Text(
-                                text = "2h ago",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
-
             item { Spacer(modifier = Modifier.height(16.dp)) }
+        }
+
+        if (showPermissionDialog) {
+            PermissionRationaleDialog(
+                permissionName = "Location",
+                rationaleText = "SafeHer requires location access to display your current position on the map and share it during emergencies.",
+                onDismiss = { showPermissionDialog = false },
+                onGrant = {
+                    showPermissionDialog = false
+                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                }
+            )
         }
     }
 }

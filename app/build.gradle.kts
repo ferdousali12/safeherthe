@@ -1,7 +1,14 @@
+import java.util.Properties
 
 plugins {
     alias(libs.plugins.android.application)
     id("org.jetbrains.kotlin.plugin.compose")
+}
+
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(localPropertiesFile.inputStream())
 }
 
 if (file("google-services.json").exists()) {
@@ -74,8 +81,9 @@ dependencies {
     implementation(libs.firebase.firestore)
     implementation(libs.firebase.database)
 
-    // Location services
+    // Location & OpenStreetMap (OSMDroid)
     implementation(libs.play.services.location)
+    implementation("org.osmdroid:osmdroid-android:6.1.18")
 
     // Testing
     testImplementation(libs.junit)

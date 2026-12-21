@@ -17,9 +17,13 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.components.SafeHerButton
+import com.example.safeher.components.OpenStreetMapCard
 import com.example.safeher.components.SafeHerTextField
 import com.example.safeher.presentation.journey.JourneyViewModel
+import com.example.safeher.services.LocationService
 import com.example.safeher.ui.theme.EmergencyRed
+import kotlinx.coroutines.MainScope
+import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -39,6 +43,27 @@ fun SafeJourneyScreen(
     var durationInput by remember { mutableStateOf("30") }
     var unsafeNoteInput by remember { mutableStateOf("") }
     var showError by remember { mutableStateOf(false) }
+
+    var currentLat by remember { mutableDoubleStateOf(0.0) }
+    var currentLng by remember { mutableDoubleStateOf(0.0) }
+    var isLocLoading by remember { mutableStateOf(false) }
+
+    val fetchLocation = {
+        isLocLoading = true
+        MainScope().launch {
+            val locService = LocationService(context)
+            val loc = locService.getCurrentLocation()
+            if (loc != null) {
+                currentLat = loc.latitude
+                currentLng = loc.longitude
+            }
+            isLocLoading = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        fetchLocation()
+    }
 
     Scaffold(
         topBar = {
@@ -62,9 +87,9 @@ fun SafeJourneyScreen(
                     else
                         MaterialTheme.colorScheme.background
                 )
-                .padding(24.dp),
+                .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
+            verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             when (journeyState) {
                 JourneyViewModel.JourneyState.IDLE -> {
@@ -90,7 +115,7 @@ fun SafeJourneyScreen(
                                 )
                             }
 
-                            Spacer(modifier = Modifier.height(8.dp))
+                            Spacer(modifier = Modifier.height(4.dp))
                             SafeHerButton(
                                 text = "Start Journey",
                                 onClick = {
@@ -105,6 +130,15 @@ fun SafeJourneyScreen(
                             )
                         }
                     }
+
+                    // Live Location Map preview in Idle state
+                    OpenStreetMapCard(
+                        latitude = currentLat,
+                        longitude = currentLng,
+                        title = "Your Current Location",
+                        isLoading = isLocLoading,
+                        onRefreshLocation = { fetchLocation() }
+                    )
                 }
 
                 JourneyViewModel.JourneyState.RUNNING -> {
@@ -116,19 +150,19 @@ fun SafeJourneyScreen(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface)
                     ) {
                         Column(
-                            modifier = Modifier.padding(24.dp),
+                            modifier = Modifier.padding(20.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(20.dp)
+                            verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text("Journey in Progress", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = MaterialTheme.colorScheme.primary)
-                            Text(text = "Destination: $destination", fontSize = 16.sp)
+                            Text(text = "Destination: $destination", fontSize = 16.sp, fontWeight = FontWeight.Medium)
                             if (unsafePerson.isNotBlank()) {
                                 Text(text = "Unsafe note: $unsafePerson", fontSize = 14.sp, color = EmergencyRed)
                             }
 
                             Text(
                                 text = "%02d:%02d".format(mins, secs),
-                                fontSize = 44.sp,
+                                fontSize = 38.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = MaterialTheme.colorScheme.primary
                             )
@@ -139,7 +173,7 @@ fun SafeJourneyScreen(
                             ) {
                                 Button(
                                     onClick = { viewModel.stopSirenAndEndJourney(context) },
-                                    modifier = Modifier.weight(1f).height(50.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
                                     Text("I'm Safe (End)")
@@ -147,23 +181,33 @@ fun SafeJourneyScreen(
 
                                 Button(
                                     onClick = { viewModel.triggerUnsafe(context) },
-                                    modifier = Modifier.weight(1f).height(50.dp),
+                                    modifier = Modifier.weight(1f).height(48.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
-                                    Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Icon(Icons.Default.Warning, contentDescription = null, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
                                     Text("I Feel Unsafe")
                                 }
                             }
                         }
                     }
+
+                    // Live Journey Tracking Map
+                    OpenStreetMapCard(
+                        latitude = currentLat,
+                        longitude = currentLng,
+                        title = "Live Journey Tracking",
+                        isLoading = isLocLoading,
+                        onRefreshLocation = { fetchLocation() }
+                    )
                 }
 
                 JourneyViewModel.JourneyState.COUNTDOWN -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(20.dp)
+                        verticalArrangement = Arrangement.spacedBy(20.dp),
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = "Alerting in $countdownSeconds seconds...",

@@ -1,4 +1,3 @@
-
 [versions]
 agp = "9.4.1"
 coreKtx = "1.15.0"
@@ -15,6 +14,8 @@ lifecycleRuntimeKtx = "2.8.7"
 firebaseBom = "33.8.0"
 playServicesLocation = "21.3.0"
 googleServices = "4.4.2"
+mapsCompose = "4.4.1"
+playServicesMaps = "19.0.0"
 
 [libraries]
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
@@ -43,6 +44,8 @@ firebase-auth = { group = "com.google.firebase", name = "firebase-auth-ktx" }
 firebase-firestore = { group = "com.google.firebase", name = "firebase-firestore-ktx" }
 firebase-database = { group = "com.google.firebase", name = "firebase-database-ktx" }
 play-services-location = { group = "com.google.android.gms", name = "play-services-location", version.ref = "playServicesLocation" }
+mapsCompose = { group = "com.google.maps.android", name = "maps-compose", version.ref = "mapsCompose" }
+playServicesMaps = { group = "com.google.android.gms", name = "play-services-maps", version.ref = "playServicesMaps" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
