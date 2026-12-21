@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- White Shield Body -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M54,25 C64,25 73,28 76,30 C76,52 73,69 54,82 C35,69 32,52 32,30 C35,28 44,25 54,25 Z" />
+
+    <!-- Inner Shield Pink Border Line -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E51D5B"
+        android:strokeWidth="2"
+        android:pathData="M54,28 C62,28 70,30 73,32 C73,50 70,66 54,78 C38,66 35,50 35,32 C38,30 46,28 54,28 Z" />
+
+    <!-- Female Venus Symbol (Circle) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E51D5B"
+        android:strokeWidth="3"
+        android:pathData="M54,34 A10,10 0 1,1 53.9,34 Z" />
+
+    <!-- Female Venus Symbol (Stem and Crossbar) -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#E51D5B"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,54 L54,71 M46,63 L62,63" />
+</vector>
