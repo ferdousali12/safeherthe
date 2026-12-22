@@ -17,11 +17,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.safeher.components.SafeHerButton
 import com.example.safeher.components.SafeHerTextField
+import com.example.safeher.data.model.User
 import com.example.safeher.presentation.auth.AuthViewModel
 import com.example.safeher.presentation.contacts.ContactsViewModel
 import com.example.safeher.presentation.profile.ProfileViewModel
 import com.example.safeher.services.EmergencyService
 import com.example.safeher.utils.DemoManager
+
+private enum class ProfileEditor { PERSONAL, MEDICAL }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,13 +50,23 @@ fun ProfileScreen(
     }
     val contactCount = (if (demo) demoContacts else contacts).size
 
-    var editing by rememberSaveable(user?.uid) { mutableStateOf(false) }
+    var editor by rememberSaveable(user?.uid) { mutableStateOf<ProfileEditor?>(null) }
     var name by rememberSaveable(user?.uid) { mutableStateOf("") }
     var phone by rememberSaveable(user?.uid) { mutableStateOf("") }
     var bloodGroup by rememberSaveable(user?.uid) { mutableStateOf("") }
     var allergies by rememberSaveable(user?.uid) { mutableStateOf("") }
     var conditions by rememberSaveable(user?.uid) { mutableStateOf("") }
     var notes by rememberSaveable(user?.uid) { mutableStateOf("") }
+
+    val canSave = demo || !loading
+    fun save(updated: User) {
+        if (demo) {
+            DemoManager.updateDemoUser(updated)
+            editor = null
+        } else {
+            profileViewModel.updateProfile(updated) { editor = null }
+        }
+    }
 
     Scaffold(
         topBar = {
@@ -69,7 +82,7 @@ fun ProfileScreen(
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier.fillMaxSize().padding(padding).testTag("profile-content"),
+            modifier = Modifier.fillMaxSize().padding(padding).imePadding().testTag("profile-content"),
             contentPadding = PaddingValues(20.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
@@ -81,7 +94,7 @@ fun ProfileScreen(
                         if (user == null) TextButton(onClick = profileViewModel::loadProfile) { Text("Retry") }
                     }
                 }
-                if (!editing) saved?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.tertiary) } }
+                if (editor == null) saved?.let { message -> item { Text(message, color = MaterialTheme.colorScheme.tertiary) } }
             }
             if (user != null) {
                 item {
@@ -110,52 +123,62 @@ fun ProfileScreen(
                 }
                 item {
                     ProfileSection("Personal details") {
-                        if (editing) {
+                        if (editor == ProfileEditor.PERSONAL) {
                             SafeHerTextField(name, { name = it }, "Full name", modifier = Modifier.testTag("profile-name"))
                             SafeHerTextField(phone, { phone = it }, "Phone number")
+                            SafeHerButton(
+                                text = if (canSave) "Save profile" else "Saving…",
+                                enabled = canSave && name.isNotBlank(),
+                                onClick = { save(user.copy(fullName = name.trim(), phoneNumber = phone.trim())) }
+                            )
+                            TextButton(enabled = canSave, onClick = { editor = null }) { Text("Cancel") }
                         } else {
-                            ProfileValue("Phone", user.phoneNumber)
-                            TextButton(onClick = {
+                            TextButton(enabled = editor == null, onClick = {
                                 name = user.fullName
                                 phone = user.phoneNumber
-                                bloodGroup = user.bloodGroup
-                                allergies = user.allergies
-                                conditions = user.medicalConditions
-                                notes = user.medicalNotes
-                                editing = true
+                                editor = ProfileEditor.PERSONAL
                             }) { Text("Edit profile") }
+                            ProfileValue("Phone", user.phoneNumber)
                         }
                     }
                 }
                 item {
                     ProfileSection("Emergency medical details") {
-                        if (editing) {
-                            SafeHerTextField(bloodGroup, { bloodGroup = it }, "Blood group")
+                        if (editor == ProfileEditor.MEDICAL) {
+                            SafeHerTextField(
+                                bloodGroup, { bloodGroup = it }, "Blood group",
+                                modifier = Modifier.testTag("profile-blood-group")
+                            )
                             SafeHerTextField(allergies, { allergies = it }, "Allergies")
                             SafeHerTextField(conditions, { conditions = it }, "Medical conditions")
                             SafeHerTextField(notes, { notes = it }, "Medical notes")
+                            SafeHerButton(
+                                text = if (canSave) "Save medical details" else "Saving…",
+                                enabled = canSave,
+                                onClick = {
+                                    save(user.copy(
+                                        bloodGroup = bloodGroup.trim(),
+                                        allergies = allergies.trim(),
+                                        medicalConditions = conditions.trim(),
+                                        medicalNotes = notes.trim()
+                                    ))
+                                }
+                            )
+                            TextButton(enabled = canSave, onClick = { editor = null }) { Text("Cancel") }
                         } else {
+                            TextButton(enabled = editor == null, onClick = {
+                                bloodGroup = user.bloodGroup
+                                allergies = user.allergies
+                                conditions = user.medicalConditions
+                                notes = user.medicalNotes
+                                editor = ProfileEditor.MEDICAL
+                            }) { Text("Edit medical details") }
                             ProfileValue("Blood group", user.bloodGroup)
                             ProfileValue("Allergies", user.allergies)
                             ProfileValue("Medical conditions", user.medicalConditions)
                             ProfileValue("Medical notes", user.medicalNotes)
                         }
                     }
-                }
-                if (editing) item {
-                    SafeHerButton(text = if (loading && !demo) "Saving…" else "Save profile",
-                        enabled = name.isNotBlank() && (demo || !loading), onClick = {
-                            val updated = user.copy(
-                                fullName = name.trim(), phoneNumber = phone.trim(), bloodGroup = bloodGroup.trim(),
-                                allergies = allergies.trim(), medicalConditions = conditions.trim(), medicalNotes = notes.trim()
-                            )
-                            if (demo) {
-                                DemoManager.updateDemoUser(updated)
-                                editing = false
-                            } else profileViewModel.updateProfile(updated) { editing = false }
-                        }
-                    )
-                    TextButton(enabled = demo || !loading, onClick = { editing = false }) { Text("Cancel") }
                 }
             }
             item {
