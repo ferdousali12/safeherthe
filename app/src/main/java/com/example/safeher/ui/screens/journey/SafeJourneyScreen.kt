@@ -100,7 +100,7 @@ fun SafeJourneyScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text("Start Safe Journey", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
-                            SafeHerTextField(value = destInput, onValueChange = { destInput = it; error = null }, label = "Destination (e.g. Home)")
+                            SafeHerTextField(value = destInput, onValueChange = { destInput = it; error = null }, label = "Destination (e.g. Home)", modifier = Modifier.testTag("journey-destination"))
                             SafeHerTextField(value = durationInput, onValueChange = { durationInput = it }, label = "Expected Duration (minutes)")
                             SafeHerTextField(value = unsafeNoteInput, onValueChange = { unsafeNoteInput = it }, label = "Person you feel unsafe about (optional)")
 

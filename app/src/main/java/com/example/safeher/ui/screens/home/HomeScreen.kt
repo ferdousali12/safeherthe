@@ -1,6 +1,5 @@
 package com.example.safeher.ui.screens.home
 
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,17 +18,18 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.safeher.R
 import com.example.safeher.components.SOSButton
 import com.example.safeher.components.SafeHerBottomNavBar
 import com.example.safeher.components.JourneyLocationCard
-import com.example.safeher.components.SafetyStatusCard
 import com.example.safeher.presentation.home.HomeViewModel
+import com.example.safeher.presentation.journey.JourneySession
+import com.example.safeher.services.EmergencyService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.safeher.ui.theme.*
 import com.example.safeher.utils.DemoManager
 
@@ -47,9 +47,24 @@ fun HomeScreen(
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
 
     val demoUser by DemoManager.demoUserState.collectAsState()
+    val journey by EmergencyService.journey.journeyState.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!isDemoMode) homeViewModel.loadUserProfile()
+    }
     val displayName = if (isDemoMode) demoUser.fullName else (user?.fullName ?: "there")
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("SafeHer", color = PrimaryPurple) },
+                actions = {
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = PrimaryPurple)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
         bottomBar = {
             SafeHerBottomNavBar(
                 currentRoute = "home",
@@ -71,85 +86,31 @@ fun HomeScreen(
         ) {
             item { Spacer(modifier = Modifier.height(8.dp)) }
 
-            // Top Header: Branding Logo + Profile Avatar
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_safeher_logo),
-                            contentDescription = "SafeHer Logo",
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "SafeHer",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryPurple
-                            )
-                            Text(
-                                text = "Your safety, always.",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(LightPurple)
-                                .clickable { onNavigateToProfile() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile Avatar",
-                                tint = PrimaryPurple,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(SuccessGreen)
-                        )
-                    }
-                }
-            }
-
             // Greeting Section
             item {
                 Column {
                     Text(
-                        text = "Hello, $displayName 👋",
+                        text = "Hello, $displayName",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Stay safe. You're not alone.",
-                        fontSize = 14.sp,
-                        color = TextSecondary
-                    )
+
                 }
             }
 
-            // Green Safety Status Card
-            item {
-                SafetyStatusCard(
-                    isSafe = true,
-                    onClick = onNavigateToSOS
-                )
+            if (journey != JourneySession.JourneyState.IDLE) {
+                item {
+                    ElevatedCard(onClick = onNavigateToJourney, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                if (journey == JourneySession.JourneyState.RUNNING) "Safe Journey active" else "Journey alert active",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text("Open Safe Journey", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
             }
 
             // SOS Button Section

@@ -15,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -82,6 +85,7 @@ fun AddContactScreen(
                     value = name,
                     onValueChange = { name = it },
                     label = "Contact Name",
+                    modifier = Modifier.testTag("contact-name"),
                     leadingIcon = Icons.Default.Person
                 )
 
@@ -89,6 +93,8 @@ fun AddContactScreen(
                     value = phone,
                     onValueChange = { phone = it },
                     label = "Phone Number (e.g. +923001234567)",
+                    modifier = Modifier.testTag("contact-phone"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     leadingIcon = Icons.Default.Phone
                 )
 

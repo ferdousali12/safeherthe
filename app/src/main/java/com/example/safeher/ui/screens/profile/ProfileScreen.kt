@@ -13,6 +13,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.safeher.components.SafeHerButton
 import com.example.safeher.components.SafeHerTextField
 import com.example.safeher.presentation.auth.AuthViewModel
@@ -40,6 +42,9 @@ fun ProfileScreen(
     val error by profileViewModel.error.collectAsState()
     val saved by profileViewModel.successMessage.collectAsState()
     val user = if (demo) demoUser else account
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!demo) contactsViewModel.loadContacts()
+    }
     val contactCount = (if (demo) demoContacts else contacts).size
 
     var editing by rememberSaveable(user?.uid) { mutableStateOf(false) }
@@ -106,7 +111,7 @@ fun ProfileScreen(
                 item {
                     ProfileSection("Personal details") {
                         if (editing) {
-                            SafeHerTextField(name, { name = it }, "Full name")
+                            SafeHerTextField(name, { name = it }, "Full name", modifier = Modifier.testTag("profile-name"))
                             SafeHerTextField(phone, { phone = it }, "Phone number")
                         } else {
                             ProfileValue("Phone", user.phoneNumber)
