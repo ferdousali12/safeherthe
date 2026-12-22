@@ -2,6 +2,7 @@ package com.example.safeher.presentation.journey
 
 import android.content.Context
 import android.os.SystemClock
+import com.example.safeher.utils.DemoManager
 import com.example.safeher.data.repository.ContactRepository
 import com.example.safeher.services.EmergencyManager
 import kotlinx.coroutines.CoroutineScope
@@ -65,7 +66,7 @@ class JourneySession {
         _timerSecondsRemaining.value = durationMinutes * 60
         _journeyState.value = JourneyState.RUNNING
 
-        val userId = authRepository.currentUser?.uid ?: "anonymous"
+        val userId = authRepository.currentUser?.uid?.takeUnless { DemoManager.isDemoMode.value } ?: "anonymous"
         val db = firestore
         scope?.launch {
             if (db != null && userId != "anonymous") {
@@ -138,6 +139,10 @@ class JourneySession {
 
     private fun executeUnsafeEmergencyAction(context: Context) {
         _journeyState.value = JourneyState.UNSAFE
+        if (DemoManager.isDemoMode.value) {
+            _dispatchStatus.value = "Demo alert complete. No calls or texts were sent."
+            return
+        }
         _dispatchStatus.value = ""
         dispatchJob = scope?.launch {
             val userId = authRepository.currentUser?.uid
@@ -183,6 +188,7 @@ class JourneySession {
     }
 
     private fun toggleSiren(context: Context, activate: Boolean) {
+        if (DemoManager.isDemoMode.value) return
         if (sirenService == null) {
             sirenService = SirenService(context.applicationContext)
         }

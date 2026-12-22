@@ -23,31 +23,42 @@ class ProfileViewModel : ViewModel() {
     private val _successMessage = MutableStateFlow<String?>(null)
     val successMessage: StateFlow<String?> = _successMessage.asStateFlow()
 
+    private val _error = MutableStateFlow<String?>(null)
+    val error = _error.asStateFlow()
+
     init {
         loadProfile()
     }
 
     fun loadProfile() {
-        val uid = authRepository.currentUser?.uid ?: return
+        val account = authRepository.currentUser ?: return
+        val uid = account.uid
         viewModelScope.launch {
+            _error.value = null
             _isLoading.value = true
             val result = userRepository.getUser(uid)
             _isLoading.value = false
             if (result.isSuccess) {
-                _user.value = result.getOrNull()
+                _user.value = result.getOrNull() ?: User(uid = uid, email = account.email.orEmpty())
+            } else {
+                _error.value = result.exceptionOrNull()?.message ?: "Could not load your profile."
             }
         }
     }
 
     fun updateProfile(updatedUser: User, onComplete: () -> Unit) {
         viewModelScope.launch {
+            _error.value = null
             _isLoading.value = true
+            _successMessage.value = null
             val result = userRepository.saveUser(updatedUser)
             _isLoading.value = false
             if (result.isSuccess) {
                 _user.value = updatedUser
                 _successMessage.value = "Profile updated successfully"
                 onComplete()
+            } else {
+                _error.value = result.exceptionOrNull()?.message ?: "Could not save your profile."
             }
         }
     }

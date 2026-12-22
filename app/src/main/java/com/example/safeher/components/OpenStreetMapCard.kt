@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.platform.LocalContext
@@ -36,6 +37,8 @@ fun OpenStreetMapCard(
     title: String = "Current Location",
     isLoading: Boolean = false,
     modifier: Modifier = Modifier,
+    showRefresh: Boolean = true,
+    unavailableMessage: String = "Location unavailable. Tap refresh to try again.",
     onRefreshLocation: () -> Unit = {}
 ) {
     val context = LocalContext.current
@@ -55,7 +58,7 @@ fun OpenStreetMapCard(
     ) GeoPoint(latitude, longitude) else null
 
     Card(
-        shape = RoundedCornerShape(16.dp),
+        shape = RoundedCornerShape(20.dp),
         colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
         modifier = modifier
             .fillMaxWidth()
@@ -83,7 +86,7 @@ fun OpenStreetMapCard(
                     )
                 }
 
-                IconButton(onClick = onRefreshLocation, modifier = Modifier.size(32.dp)) {
+                if (showRefresh) IconButton(onClick = onRefreshLocation, modifier = Modifier.size(32.dp)) {
                     Icon(
                         imageVector = Icons.Default.Refresh,
                         contentDescription = "Refresh Location",
@@ -114,7 +117,7 @@ fun OpenStreetMapCard(
                         Icon(Icons.Default.LocationOn, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(36.dp))
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "Location unavailable.\nTap refresh to try again.",
+                            text = unavailableMessage,
                             fontSize = 13.sp,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -181,7 +184,7 @@ fun OpenStreetMapCard(
                             }
                             mapView.invalidate()
                         },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize().testTag("journey-map-view")
                     )
                 }
             }

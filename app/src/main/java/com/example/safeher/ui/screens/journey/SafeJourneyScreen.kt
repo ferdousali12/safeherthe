@@ -14,16 +14,19 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.safeher.components.SafeHerButton
-import com.example.safeher.components.OpenStreetMapCard
+import com.example.safeher.components.JourneyLocationCard
+import com.example.safeher.utils.DemoManager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.safeher.components.SafeHerTextField
 import com.example.safeher.presentation.journey.JourneySession
 import com.example.safeher.services.EmergencyService
-import com.example.safeher.services.LocationService
 import com.example.safeher.ui.theme.EmergencyRed
 import kotlinx.coroutines.launch
 
@@ -34,7 +37,7 @@ fun SafeJourneyScreen(
 ) {
     val context = LocalContext.current
     val session = EmergencyService.journey
-    val scope = rememberCoroutineScope()
+    val demo by DemoManager.isDemoMode.collectAsState()
     val journeyState by session.journeyState.collectAsState()
     val destination by session.destination.collectAsState()
     val unsafePerson by session.unsafePerson.collectAsState()
@@ -48,25 +51,6 @@ fun SafeJourneyScreen(
     var unsafeNoteInput by remember { mutableStateOf("") }
     var error by remember { mutableStateOf<String?>(null) }
 
-    var currentLat by remember { mutableStateOf<Double?>(null) }
-    var currentLng by remember { mutableStateOf<Double?>(null) }
-    var isLocLoading by remember { mutableStateOf(false) }
-
-    val fetchLocation = {
-        isLocLoading = true
-        scope.launch {
-            val locService = LocationService(context)
-            val loc = locService.getCurrentLocation()
-            currentLat = loc?.latitude
-            currentLng = loc?.longitude
-            isLocLoading = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        fetchLocation()
-    }
-
     val startPermissions = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
@@ -79,7 +63,7 @@ fun SafeJourneyScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Safe Journey & Background Protection") },
+                title = { Text("Safe Journey") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -98,6 +82,9 @@ fun SafeJourneyScreen(
                     else
                         MaterialTheme.colorScheme.background
                 )
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .testTag("journey-content")
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -135,6 +122,11 @@ fun SafeJourneyScreen(
                                         destInput.isBlank() -> error = "Enter a destination."
                                         duration == null || duration !in 1..EmergencyService.MAX_JOURNEY_MINUTES ->
                                             error = "Enter a duration from 1 to 1440 minutes."
+                                        demo -> {
+                                            if (!EmergencyService.startJourney(context, destInput.trim(), duration, unsafeNoteInput.trim())) {
+                                                error = "Could not start the demo journey."
+                                            }
+                                        }
                                         else -> startPermissions.launch(buildList {
                                             add(Manifest.permission.ACCESS_FINE_LOCATION)
                                             add(Manifest.permission.ACCESS_COARSE_LOCATION)
@@ -151,13 +143,7 @@ fun SafeJourneyScreen(
                     }
 
                     // Live Location Map preview in Idle state
-                    OpenStreetMapCard(
-                        latitude = currentLat,
-                        longitude = currentLng,
-                        title = "Your Current Location",
-                        isLoading = isLocLoading,
-                        onRefreshLocation = { fetchLocation() }
-                    )
+                    JourneyLocationCard(demo = demo)
                 }
 
                 JourneySession.JourneyState.RUNNING -> {
@@ -213,13 +199,7 @@ fun SafeJourneyScreen(
                     }
 
                     // Live Journey Tracking Map
-                    OpenStreetMapCard(
-                        latitude = currentLat,
-                        longitude = currentLng,
-                        title = "Journey Location Preview",
-                        isLoading = isLocLoading,
-                        onRefreshLocation = { fetchLocation() }
-                    )
+                    JourneyLocationCard(demo = demo)
                 }
 
                 JourneySession.JourneyState.COUNTDOWN -> {

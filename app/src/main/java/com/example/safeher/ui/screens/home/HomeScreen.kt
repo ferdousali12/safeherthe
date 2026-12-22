@@ -1,9 +1,5 @@
 package com.example.safeher.ui.screens.home
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -19,27 +15,23 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.R
-import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SOSButton
 import com.example.safeher.components.SafeHerBottomNavBar
-import com.example.safeher.components.OpenStreetMapCard
+import com.example.safeher.components.JourneyLocationCard
 import com.example.safeher.components.SafetyStatusCard
 import com.example.safeher.presentation.home.HomeViewModel
-import com.example.safeher.services.LocationService
 import com.example.safeher.ui.theme.*
 import com.example.safeher.utils.DemoManager
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,48 +43,11 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     homeViewModel: HomeViewModel = viewModel()
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val user by homeViewModel.user.collectAsState()
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
 
-    val displayName = if (isDemoMode) DemoManager.demoUser.fullName else (user?.fullName ?: "Ayesha")
-
-    var currentLat by remember { mutableStateOf<Double?>(null) }
-    var currentLng by remember { mutableStateOf<Double?>(null) }
-    var isLocLoading by remember { mutableStateOf(false) }
-
-    var showPermissionDialog by remember { mutableStateOf(false) }
-
-    val fetchLocation = {
-        scope.launch {
-            isLocLoading = true
-            val hasPermission = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
-                .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
-
-            if (hasPermission) {
-                val locService = LocationService(context)
-                val loc = locService.getCurrentLocation()
-                currentLat = loc?.latitude
-                currentLng = loc?.longitude
-            } else {
-                showPermissionDialog = true
-            }
-            isLocLoading = false
-        }
-    }
-
-    LaunchedEffect(Unit) {
-        fetchLocation()
-    }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestMultiplePermissions()
-    ) { grants ->
-        if (grants.values.any { it }) {
-            fetchLocation()
-        }
-    }
+    val demoUser by DemoManager.demoUserState.collectAsState()
+    val displayName = if (isDemoMode) demoUser.fullName else (user?.fullName ?: "there")
 
     Scaffold(
         bottomBar = {
@@ -108,6 +63,7 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .testTag("home-content")
                 .padding(padding)
                 .background(BackgroundLight)
                 .padding(horizontal = 20.dp),
@@ -210,15 +166,7 @@ fun HomeScreen(
 
             // Live OpenStreetMap Preview Card with Refresh & Loading state
             item {
-                OpenStreetMapCard(
-                    latitude = currentLat,
-                    longitude = currentLng,
-                    title = "Your Current Location",
-                    isLoading = isLocLoading,
-                    onRefreshLocation = {
-                        fetchLocation()
-                    }
-                )
+                JourneyLocationCard(demo = isDemoMode)
             }
 
             // Main Action Button: Start Safe Journey
@@ -337,16 +285,5 @@ fun HomeScreen(
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
 
-        if (showPermissionDialog) {
-            PermissionRationaleDialog(
-                permissionName = "Location",
-                rationaleText = "SafeHer requires location access to display your current position on the map and share it during emergencies.",
-                onDismiss = { showPermissionDialog = false },
-                onGrant = {
-                    showPermissionDialog = false
-                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-                }
-            )
-        }
     }
 }

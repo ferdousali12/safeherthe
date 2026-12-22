@@ -1,0 +1,32 @@
+name: Android checks
+on:
+  push:
+    branches: [master, 'fix/**']
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+      - name: Build and run unit tests
+        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - name: Run Android smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: bash gradlew :app:connectedDebugAndroidTest

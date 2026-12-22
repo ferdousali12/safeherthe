@@ -37,7 +37,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.R
 import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SOSButton
-import com.example.safeher.components.SafeHerBottomNavBar
 import com.example.safeher.components.SafeHerButton
 import com.example.safeher.data.model.Alert
 import com.example.safeher.presentation.contacts.ContactsViewModel
@@ -76,6 +75,7 @@ fun EmergencyScreen(
     var lastUpdatedTime by remember { mutableStateOf("Just now") }
 
     LaunchedEffect(Unit) {
+        if (isDemoMode) return@LaunchedEffect
         val locService = LocationService(context)
         val loc = locService.getCurrentLocation()
         if (loc != null && loc.latitude != 0.0) {
@@ -120,15 +120,6 @@ fun EmergencyScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryPurple)
             )
         },
-        bottomBar = {
-            SafeHerBottomNavBar(
-                currentRoute = "emergency",
-                onNavigateToHome = onBack,
-                onNavigateToJourney = { },
-                onNavigateToContacts = { },
-                onNavigateToProfile = { }
-            )
-        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -323,6 +314,7 @@ fun EmergencyScreen(
                                     }
 
                                     Button(
+                                        enabled = !isDemoMode,
                                         onClick = { PhoneCallService().makeCall(context, contact.phoneNumber) },
                                         shape = RoundedCornerShape(16.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryPurple)
@@ -349,6 +341,7 @@ fun EmergencyScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
+                        enabled = !isDemoMode,
                         onClick = { emergencyViewModel.callEmergencyNumber(context, "15") },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
@@ -360,6 +353,7 @@ fun EmergencyScreen(
                     }
 
                     Button(
+                        enabled = !isDemoMode,
                         onClick = { emergencyViewModel.callEmergencyNumber(context, "1122") },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),

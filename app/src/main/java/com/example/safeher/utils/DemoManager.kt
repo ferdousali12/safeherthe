@@ -12,12 +12,16 @@ object DemoManager {
     private val _isDemoMode = MutableStateFlow(false)
     val isDemoMode: StateFlow<Boolean> = _isDemoMode.asStateFlow()
 
-    val demoUser = User(
+    private val _demoUser = MutableStateFlow(User(
         uid = "demo_user_123",
         fullName = "Ayesha Khan",
         email = "ayesha.demo@example.com",
         phoneNumber = "03001234567"
-    )
+    ))
+    val demoUserState = _demoUser.asStateFlow()
+    val demoUser get() = _demoUser.value
+
+    fun updateDemoUser(user: User) { _demoUser.value = user }
 
     private val _demoContacts = MutableStateFlow(
         listOf(

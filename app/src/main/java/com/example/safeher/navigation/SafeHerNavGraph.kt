@@ -1,6 +1,9 @@
 package com.example.safeher.navigation
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
+import androidx.lifecycle.viewmodel.compose.viewModel
+import com.example.safeher.presentation.contacts.ContactsViewModel
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
@@ -41,7 +44,7 @@ fun SafeHerNavGraph(navController: NavHostController) {
         }
         composable(Screen.Register.route) {
             RegistrationScreen(
-                onRegisterSuccess = { navController.navigate(Screen.Home.route) { popUpTo(Screen.Register.route) { inclusive = true } } },
+                onRegisterSuccess = { navController.navigate(Screen.Home.route) { popUpTo(Screen.Login.route) { inclusive = true } } },
                 onNavigateBack = { navController.popBackStack() }
             )
         }
@@ -60,11 +63,15 @@ fun SafeHerNavGraph(navController: NavHostController) {
                 onNavigateToAddContact = { navController.navigate(Screen.AddContact.route) },
                 onNavigateToHome = { navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = true } } },
                 onNavigateToJourney = { navController.navigate(Screen.SafeJourney.route) },
-                onNavigateToProfile = { navController.navigate(Screen.Profile.route) }
+                onNavigateToProfile = {
+                    navController.navigate(Screen.Profile.route) { launchSingleTop = true }
+                }
             )
         }
-        composable(Screen.AddContact.route) {
-            AddContactScreen(onBack = { navController.popBackStack() })
+        composable(Screen.AddContact.route) { entry ->
+            val contactsEntry = remember(entry) { navController.getBackStackEntry(Screen.Contacts.route) }
+            val contactsViewModel: ContactsViewModel = viewModel(contactsEntry)
+            AddContactScreen(onBack = { navController.popBackStack() }, viewModel = contactsViewModel)
         }
         composable(Screen.SafeJourney.route) {
             SafeJourneyScreen(onBack = { navController.popBackStack() })
@@ -74,6 +81,7 @@ fun SafeHerNavGraph(navController: NavHostController) {
         }
         composable(Screen.Profile.route) {
             ProfileScreen(
+                onTrustedContacts = { navController.navigate(Screen.Contacts.route) },
                 onBack = { navController.popBackStack() },
                 onLogout = { navController.navigate(Screen.Login.route) { popUpTo(Screen.Home.route) { inclusive = true } } }
             )
