@@ -77,6 +77,33 @@ class FirebaseAccountFlowTest {
             }
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Updated Account"))
 
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Edit medical details"))
+            compose.onNodeWithText("Edit medical details").performClick()
+            compose.onNodeWithTag("profile-blood-group").performTextInput("O+")
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Save medical details"))
+            compose.onNodeWithText("Save medical details").performClick()
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodesWithText("Save medical details").fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("O+"))
+            compose.onNodeWithText("O+").assertIsDisplayed()
+
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Manage trusted contacts"))
+            compose.onNodeWithText("Manage trusted contacts").performClick()
+            compose.onNodeWithText("Add contact").performClick()
+            enter("contact-name", "Emergency Test")
+            enter("contact-phone", "+12025550101")
+            compose.onNodeWithText("Save Contact").performScrollTo().performClick()
+            waitForText("Emergency Test")
+            compose.onNodeWithContentDescription("Options for Emergency Test").performClick()
+            compose.onNodeWithText("Edit contact").performClick()
+            compose.onNodeWithTag("contact-phone").assertTextContains("+12025550101")
+            compose.onNodeWithTag("contact-phone").performTextReplacement("+12025550102")
+            compose.onNodeWithText("Save Changes").performScrollTo().performClick()
+            waitForText("+12025550102")
+            compose.onNodeWithContentDescription("Back").performClick()
+
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Log out"))
             compose.onNodeWithText("Log out").performClick()
             enter("login-email", email)
@@ -85,6 +112,12 @@ class FirebaseAccountFlowTest {
             waitForText("Home")
             compose.onNodeWithText("Profile").performClick()
             waitForText("Updated Account")
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("O+"))
+            compose.onNodeWithText("O+").assertIsDisplayed()
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Manage trusted contacts"))
+            compose.onNodeWithText("Manage trusted contacts").performClick()
+            waitForText("+12025550102")
+            compose.onNodeWithText("+12025550101").assertDoesNotExist()
         }
         auth.signOut()
     }

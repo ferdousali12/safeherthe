@@ -52,6 +52,7 @@ import java.util.*
 @Composable
 fun EmergencyScreen(
     onBack: () -> Unit,
+    onManageContacts: () -> Unit,
     emergencyViewModel: EmergencyViewModel = viewModel(),
     contactsViewModel: ContactsViewModel = viewModel()
 ) {
@@ -266,13 +267,18 @@ fun EmergencyScreen(
 
             // 4. Trusted Contact Call Section (Primary & Backup Cards)
             item {
-                Text("Trusted Contacts", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Trusted Contacts", Modifier.weight(1f), fontSize = 16.sp, fontWeight = FontWeight.Bold, color = TextPrimary)
+                    if (sosState is EmergencyViewModel.SOSState.Idle) {
+                        TextButton(onClick = onManageContacts) { Text("Manage contacts") }
+                    }
+                }
             }
 
             item {
                 if (contacts.isEmpty()) {
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Text("No trusted contacts saved. Add 2 contacts for fast emergency calling.", modifier = Modifier.padding(16.dp), fontSize = 13.sp)
+                        Text("No trusted contacts saved. Add someone you can reach in an emergency.", modifier = Modifier.padding(16.dp), fontSize = 13.sp)
                     }
                 } else {
                     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
