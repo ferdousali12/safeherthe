@@ -130,18 +130,35 @@ class ContactsViewModel : ViewModel() {
         }
     }
 
+    fun clearError() {
+        _errorMessage.value = null
+    }
+
     fun updateContact(contact: Contact, onComplete: () -> Unit) {
-        if (!contact.phoneNumber.trim().startsWith("+")) {
+        val userId = authRepository.currentUser?.uid
+        val previous = _contacts.value.firstOrNull { it.id == contact.id }
+        if (userId == null || previous == null) {
+            _errorMessage.value = "This contact is no longer available."
+            return
+        }
+        val normalized = contact.copy(userId = userId, phoneNumber = contact.phoneNumber.trim())
+        if (normalized.name.isBlank()) {
+            _errorMessage.value = "Enter a name."
+            return
+        }
+        if (normalized.phoneNumber != previous.phoneNumber.trim() &&
+            !Regex("""\+[1-9]\d{6,14}""").matches(normalized.phoneNumber)
+        ) {
             _errorMessage.value = "Phone number must include country code starting with '+' (e.g. +923001234567)."
             return
         }
         viewModelScope.launch {
             _isLoading.value = true
             _errorMessage.value = null
-            val result = contactRepository.updateContact(contact)
+            val result = contactRepository.updateContact(normalized, previous.phoneNumber)
             _isLoading.value = false
             if (result.isSuccess) {
-                loadContacts()
+                _contacts.value = _contacts.value.map { if (it.id == normalized.id) normalized else it }
                 onComplete()
             } else {
                 _errorMessage.value = result.exceptionOrNull()?.message ?: "Failed to update contact."

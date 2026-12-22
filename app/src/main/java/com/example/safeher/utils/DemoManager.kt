@@ -62,6 +62,10 @@ object DemoManager {
         _demoContacts.value = _demoContacts.value + newContact
     }
 
+    fun updateDemoContact(contact: Contact) {
+        _demoContacts.value = _demoContacts.value.map { if (it.id == contact.id) contact else it }
+    }
+
     fun deleteDemoContact(id: String) {
         _demoContacts.value = _demoContacts.value.filter { it.id != id }
     }

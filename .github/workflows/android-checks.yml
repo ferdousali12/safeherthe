@@ -47,6 +47,16 @@ jobs:
             }
           }
           EOF
+          cat <<'EOF' > "${RUNNER_TEMP}/safeher-android-test.sh"
+          set -euo pipefail
+          while true; do
+            adb emu geo fix 74.3587 31.5204
+            sleep 2
+          done >/dev/null &
+          location_feed=$!
+          trap 'kill "$location_feed" 2>/dev/null || true' EXIT
+          bash gradlew :app:connectedDebugAndroidTest --info -Pandroid.testInstrumentationRunnerArguments.firebaseEmulator=true
+          EOF
       - name: Enable KVM
         run: sudo chmod a+rw /dev/kvm
       - name: Run Android smoke test
@@ -57,7 +67,7 @@ jobs:
           script: >-
             firebase emulators:exec --config "${RUNNER_TEMP}/safeher-firebase/firebase.json"
             --project demo-safeher --only auth,firestore
-            'bash gradlew :app:connectedDebugAndroidTest --info -Pandroid.testInstrumentationRunnerArguments.firebaseEmulator=true'
+            "bash '${RUNNER_TEMP}/safeher-android-test.sh'"
       - name: Print failing Android assertions
         if: failure()
         run: |

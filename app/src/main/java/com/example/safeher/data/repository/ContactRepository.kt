@@ -34,10 +34,17 @@ class ContactRepository {
         }
     }
 
-    suspend fun updateContact(contact: Contact): Result<Unit> {
+    suspend fun updateContact(contact: Contact, previousPhone: String): Result<Unit> {
         return try {
             val instance = firestore ?: return Result.failure(Exception("Firebase is not initialized."))
-            instance.collection("users").document(contact.userId).collection("contacts").document(contact.id).set(contact.toMap()).await()
+            val collection = instance.collection("users").document(contact.userId).collection("contacts")
+            if (contact.phoneNumber != previousPhone.trim()) {
+                val duplicate = collection.whereEqualTo("phoneNumber", contact.phoneNumber).get().await()
+                    .documents.any { it.id != contact.id }
+                if (duplicate) return Result.failure(Exception("Contact with this phone number already exists."))
+            }
+
+            collection.document(contact.id).update(contact.toMap()).await()
             Result.success(Unit)
         } catch (e: Exception) {
             Result.failure(Exception(FirebaseErrorMapper.mapException(e)))

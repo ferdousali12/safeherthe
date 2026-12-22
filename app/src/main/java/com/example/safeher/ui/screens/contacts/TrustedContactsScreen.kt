@@ -29,6 +29,7 @@ import com.example.safeher.utils.DemoManager
 fun TrustedContactsScreen(
     onBack: () -> Unit,
     onNavigateToAddContact: () -> Unit,
+    onNavigateToEditContact: (String) -> Unit,
     onNavigateToHome: () -> Unit,
     onNavigateToJourney: () -> Unit,
     onNavigateToProfile: () -> Unit,
@@ -135,6 +136,10 @@ fun TrustedContactsScreen(
                                 Icon(Icons.Default.MoreVert, contentDescription = "Options for ${contact.name}")
                             }
                             DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text("Edit contact") }, onClick = {
+                                    menuOpen = false
+                                    onNavigateToEditContact(contact.id)
+                                })
                                 DropdownMenuItem(text = { Text("Remove contact") }, onClick = {
                                     menuOpen = false
                                     pendingRemoval = contact

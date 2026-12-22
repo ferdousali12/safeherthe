@@ -1,10 +1,13 @@
 package com.example.safeher.navigation
 
+import android.net.Uri
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.presentation.contacts.ContactsViewModel
 import androidx.navigation.NavHostController
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import com.example.safeher.ui.screens.auth.LoginScreen
@@ -61,6 +64,9 @@ fun SafeHerNavGraph(navController: NavHostController) {
             TrustedContactsScreen(
                 onBack = { navController.popBackStack() },
                 onNavigateToAddContact = { navController.navigate(Screen.AddContact.route) },
+                onNavigateToEditContact = { contactId ->
+                    navController.navigate("${Screen.AddContact.route}?contactId=${Uri.encode(contactId)}")
+                },
                 onNavigateToHome = { navController.navigate(Screen.Home.route) { popUpTo(Screen.Home.route) { inclusive = true } } },
                 onNavigateToJourney = { navController.navigate(Screen.SafeJourney.route) },
                 onNavigateToProfile = {
@@ -68,16 +74,30 @@ fun SafeHerNavGraph(navController: NavHostController) {
                 }
             )
         }
-        composable(Screen.AddContact.route) { entry ->
+        composable(
+            route = "${Screen.AddContact.route}?contactId={contactId}",
+            arguments = listOf(navArgument("contactId") {
+                type = NavType.StringType
+                nullable = true
+                defaultValue = null
+            })
+        ) { entry ->
             val contactsEntry = remember(entry) { navController.getBackStackEntry(Screen.Contacts.route) }
             val contactsViewModel: ContactsViewModel = viewModel(contactsEntry)
-            AddContactScreen(onBack = { navController.popBackStack() }, viewModel = contactsViewModel)
+            AddContactScreen(
+                onBack = { navController.popBackStack() },
+                contactId = entry.arguments?.getString("contactId"),
+                viewModel = contactsViewModel
+            )
         }
         composable(Screen.SafeJourney.route) {
             SafeJourneyScreen(onBack = { navController.popBackStack() })
         }
         composable(Screen.Emergency.route) {
-            EmergencyScreen(onBack = { navController.popBackStack() })
+            EmergencyScreen(
+                onBack = { navController.popBackStack() },
+                onManageContacts = { navController.navigate(Screen.Contacts.route) }
+            )
         }
         composable(Screen.Profile.route) {
             ProfileScreen(
