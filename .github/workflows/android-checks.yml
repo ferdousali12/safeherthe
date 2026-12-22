@@ -57,4 +57,18 @@ jobs:
           script: >-
             firebase emulators:exec --config "${RUNNER_TEMP}/safeher-firebase/firebase.json"
             --project demo-safeher --only auth,firestore
-            'bash gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.firebaseEmulator=true'
+            'bash gradlew :app:connectedDebugAndroidTest --info -Pandroid.testInstrumentationRunnerArguments.firebaseEmulator=true'
+      - name: Print failing Android assertions
+        if: failure()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          for path in Path('app/build/outputs/androidTest-results').rglob('*.xml'):
+              for case in ET.parse(path).iter('testcase'):
+                  failure = case.find('failure')
+                  if failure is not None:
+                      print(case.get('classname'), case.get('name'))
+                      print(failure.text or failure.get('message', ''))
+          PY

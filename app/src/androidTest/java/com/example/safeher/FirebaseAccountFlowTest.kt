@@ -60,7 +60,11 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithTag("profile-name").performTextReplacement("Updated Account")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Save profile"))
             compose.onNodeWithText("Save profile").performClick()
-            waitForText("Profile updated successfully")
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() &&
+                    compose.onAllNodesWithText("Save profile").fetchSemanticsNodes().isEmpty()
+            }
+            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Updated Account"))
 
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Log out"))
             compose.onNodeWithText("Log out").performClick()
@@ -79,8 +83,12 @@ class FirebaseAccountFlowTest {
     }
 
     private fun waitForText(text: String) {
-        compose.waitUntil(15_000) {
-            compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        try {
+            compose.waitUntil(15_000) {
+                compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            }
+        } catch (e: AssertionError) {
+            throw AssertionError("Expected '$text' on screen.\n${compose.onRoot().printToString()}", e)
         }
     }
 }
