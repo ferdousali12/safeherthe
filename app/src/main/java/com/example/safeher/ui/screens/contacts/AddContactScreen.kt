@@ -4,7 +4,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
@@ -13,6 +12,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -20,7 +20,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
@@ -35,17 +34,26 @@ import com.example.safeher.utils.DemoManager
 @Composable
 fun AddContactScreen(
     onBack: () -> Unit,
+    contactId: String? = null,
     viewModel: ContactsViewModel = viewModel()
 ) {
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
     val loading by viewModel.isLoading.collectAsState()
-    var formError by remember { mutableStateOf<String?>(null) }
+    val contacts by viewModel.contacts.collectAsState()
+    val demoContacts by DemoManager.demoContacts.collectAsState()
+    val existingContact = if (contactId == null) null else {
+        (if (isDemoMode) demoContacts else contacts).firstOrNull { it.id == contactId }
+    }
+    val editing = contactId != null
+    var formError by rememberSaveable(contactId) { mutableStateOf<String?>(null) }
 
-    var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("") }
-    var relationship by remember { mutableStateOf("Friend") }
-    var isPreferred by remember { mutableStateOf(false) }
+    var name by rememberSaveable(existingContact?.id) { mutableStateOf(existingContact?.name.orEmpty()) }
+    var phone by rememberSaveable(existingContact?.id) { mutableStateOf(existingContact?.phoneNumber.orEmpty()) }
+    var relationship by rememberSaveable(existingContact?.id) { mutableStateOf(existingContact?.relationship ?: "Friend") }
+    var isPreferred by rememberSaveable(existingContact?.id) { mutableStateOf(existingContact?.isPreferred ?: false) }
+
+    LaunchedEffect(contactId) { viewModel.clearError() }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
     val relationshipOptions = listOf("Mother", "Father", "Sister", "Brother", "Friend", "Spouse", "Other")
@@ -53,7 +61,7 @@ fun AddContactScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Add Contact", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text(if (editing) "Edit Contact" else "Add Contact", color = Color.White, fontWeight = FontWeight.Bold) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
@@ -63,6 +71,13 @@ fun AddContactScreen(
             )
         }
     ) { padding ->
+        if (editing && existingContact == null) {
+            Column(Modifier.padding(padding).padding(24.dp)) {
+                if (loading && !isDemoMode) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(errorMessage ?: "This contact is no longer available.")
+            }
+            return@Scaffold
+        }
         Column(
             modifier = Modifier
                 .fillMaxSize()
@@ -160,29 +175,38 @@ fun AddContactScreen(
             }
 
             SafeHerButton(
-                text = if (loading && !isDemoMode) "Saving…" else "Save Contact",
+                text = when {
+                    loading && !isDemoMode -> "Saving…"
+                    editing -> "Save Changes"
+                    else -> "Save Contact"
+                },
                 enabled = isDemoMode || !loading,
                 onClick = {
                     formError = when {
                         name.isBlank() -> "Enter a name."
-                        !Regex("""\+[1-9]\d{6,14}""").matches(phone.trim()) -> "Enter a phone number with its country code."
+                        phone.trim() != existingContact?.phoneNumber?.trim() &&
+                            !Regex("""\+[1-9]\d{6,14}""").matches(phone.trim()) ->
+                            "Enter a phone number with its country code."
                         else -> null
                     }
                     if (formError != null) return@SafeHerButton
-                    if (isDemoMode) {
-                        val newContact = Contact(
-                            userId = DemoManager.demoUser.uid,
-                            name = name.trim(),
-                            phoneNumber = phone.trim(),
-                            relationship = relationship,
-                            isPreferred = isPreferred
-                        )
-                        DemoManager.addDemoContact(newContact)
-                        onBack()
-                    } else {
-                        viewModel.addContact(name, phone, relationship, isPreferred) {
+                    val contact = (existingContact ?: Contact()).copy(
+                        name = name.trim(),
+                        phoneNumber = phone.trim(),
+                        relationship = relationship,
+                        isPreferred = isPreferred
+                    )
+                    when {
+                        isDemoMode && editing -> {
+                            DemoManager.updateDemoContact(contact)
                             onBack()
                         }
+                        isDemoMode -> {
+                            DemoManager.addDemoContact(contact.copy(userId = DemoManager.demoUser.uid))
+                            onBack()
+                        }
+                        editing -> viewModel.updateContact(contact, onBack)
+                        else -> viewModel.addContact(contact.name, contact.phoneNumber, relationship, isPreferred, onBack)
                     }
                 }
             )
