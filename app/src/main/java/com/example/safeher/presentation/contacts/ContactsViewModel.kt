@@ -103,7 +103,7 @@ class ContactsViewModel : ViewModel() {
             _errorMessage.value = "Name and phone number cannot be blank."
             return
         }
-        if (!phone.trim().startsWith("+")) {
+        if (!Regex("""\+[1-9]\d{6,14}""").matches(phone.trim())) {
             _errorMessage.value = "Phone number must include country code starting with '+' (e.g. +923001234567)."
             return
         }
@@ -121,7 +121,8 @@ class ContactsViewModel : ViewModel() {
             val result = contactRepository.addContact(contact)
             _isLoading.value = false
             if (result.isSuccess) {
-                loadContacts()
+                val id = result.getOrThrow()
+                _contacts.value = _contacts.value + contact.copy(id = id)
                 onComplete()
             } else {
                 _errorMessage.value = result.exceptionOrNull()?.message ?: "Failed to add contact."
@@ -152,8 +153,14 @@ class ContactsViewModel : ViewModel() {
         val userId = authRepository.currentUser?.uid ?: return
         viewModelScope.launch {
             _isLoading.value = true
-            contactRepository.deleteContact(userId, contactId)
-            loadContacts()
+            _errorMessage.value = null
+            val result = contactRepository.deleteContact(userId, contactId)
+            _isLoading.value = false
+            if (result.isSuccess) {
+                _contacts.value = _contacts.value.filterNot { it.id == contactId }
+            } else {
+                _errorMessage.value = result.exceptionOrNull()?.message ?: "Could not remove the contact."
+            }
         }
     }
 }

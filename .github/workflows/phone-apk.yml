@@ -1,0 +1,55 @@
+name: SafeHer phone APK
+on:
+  push:
+    branches: [build/safeher-phone-apk]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Restore the SafeHer Android Firebase client configuration
+        run: |
+          git show f4e430fffe3c2f6fcaf52c9a4b056325ea08129f:app/google-services.json > app/google-services.json
+          python - <<'PY'
+          import json
+          from pathlib import Path
+
+          config = json.loads(Path("app/google-services.json").read_text())
+          assert any(client["client_info"]["android_client_info"]["package_name"] == "com.example.safeher"
+                     for client in config["client"])
+          PY
+      - name: Build debug APK with Firebase
+        run: bash gradlew :app:processDebugGoogleServices :app:assembleDebug
+      - name: Verify and stage the APK
+        run: |
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          build_tools="${ANDROID_HOME}/build-tools/36.0.0"
+          "$build_tools/apksigner" verify --verbose "$apk"
+          "$build_tools/aapt2" dump badging "$apk" > "${RUNNER_TEMP}/apk-info.txt"
+          grep -E "^(package: name='com.example.safeher'|sdkVersion:|targetSdkVersion:)" "${RUNNER_TEMP}/apk-info.txt"
+          "$build_tools/aapt2" dump resources "$apk" > "${RUNNER_TEMP}/apk-resources.txt"
+          grep -q 'string/google_app_id' "${RUNNER_TEMP}/apk-resources.txt"
+          grep -q 'string/project_id' "${RUNNER_TEMP}/apk-resources.txt"
+          install -Dm644 "$apk" "${RUNNER_TEMP}/safeher-phone/SafeHer-debug.apk"
+          sha256sum "${RUNNER_TEMP}/safeher-phone/SafeHer-debug.apk"
+      - uses: actions/upload-artifact@v7
+        with:
+          archive: false
+          path: ${{ runner.temp }}/safeher-phone/SafeHer-debug.apk
+          if-no-files-found: error
+          retention-days: 30

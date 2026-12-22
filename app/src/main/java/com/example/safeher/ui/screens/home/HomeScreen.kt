@@ -1,10 +1,5 @@
 package com.example.safeher.ui.screens.home
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
@@ -19,27 +14,24 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.safeher.R
-import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SOSButton
 import com.example.safeher.components.SafeHerBottomNavBar
-import com.example.safeher.components.OpenStreetMapCard
-import com.example.safeher.components.SafetyStatusCard
+import com.example.safeher.components.JourneyLocationCard
 import com.example.safeher.presentation.home.HomeViewModel
-import com.example.safeher.services.LocationService
+import com.example.safeher.presentation.journey.JourneySession
+import com.example.safeher.services.EmergencyService
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LifecycleEventEffect
 import com.example.safeher.ui.theme.*
 import com.example.safeher.utils.DemoManager
-import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -51,54 +43,28 @@ fun HomeScreen(
     onNavigateToSettings: () -> Unit,
     homeViewModel: HomeViewModel = viewModel()
 ) {
-    val context = LocalContext.current
-    val scope = rememberCoroutineScope()
     val user by homeViewModel.user.collectAsState()
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
 
-    val displayName = if (isDemoMode) DemoManager.demoUser.fullName else (user?.fullName ?: "Ayesha")
-
-    var currentLat by remember { mutableDoubleStateOf(0.0) }
-    var currentLng by remember { mutableDoubleStateOf(0.0) }
-    var isLocLoading by remember { mutableStateOf(false) }
-
-    var showPermissionDialog by remember { mutableStateOf(false) }
-
-    val fetchLocation = {
-        scope.launch {
-            isLocLoading = true
-            val hasPermission = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
-
-            if (hasPermission) {
-                val locService = LocationService(context)
-                val loc = locService.getCurrentLocation()
-                if (loc != null) {
-                    currentLat = loc.latitude
-                    currentLng = loc.longitude
-                }
-            } else {
-                showPermissionDialog = true
-            }
-            isLocLoading = false
-        }
+    val demoUser by DemoManager.demoUserState.collectAsState()
+    val journey by EmergencyService.journey.journeyState.collectAsState()
+    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) {
+        if (!isDemoMode) homeViewModel.loadUserProfile()
     }
-
-    LaunchedEffect(Unit) {
-        fetchLocation()
-    }
-
-    val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
-            fetchLocation()
-        }
-    }
+    val displayName = if (isDemoMode) demoUser.fullName else (user?.fullName ?: "there")
 
     Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("SafeHer", color = PrimaryPurple) },
+                actions = {
+                    IconButton(onClick = onNavigateToSettings) {
+                        Icon(Icons.Default.Settings, contentDescription = "Settings", tint = PrimaryPurple)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
+            )
+        },
         bottomBar = {
             SafeHerBottomNavBar(
                 currentRoute = "home",
@@ -112,6 +78,7 @@ fun HomeScreen(
         LazyColumn(
             modifier = Modifier
                 .fillMaxSize()
+                .testTag("home-content")
                 .padding(padding)
                 .background(BackgroundLight)
                 .padding(horizontal = 20.dp),
@@ -119,85 +86,31 @@ fun HomeScreen(
         ) {
             item { Spacer(modifier = Modifier.height(8.dp)) }
 
-            // Top Header: Branding Logo + Profile Avatar
-            item {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Image(
-                            painter = painterResource(id = R.drawable.ic_safeher_logo),
-                            contentDescription = "SafeHer Logo",
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(modifier = Modifier.width(10.dp))
-                        Column {
-                            Text(
-                                text = "SafeHer",
-                                fontSize = 22.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = PrimaryPurple
-                            )
-                            Text(
-                                text = "Your safety, always.",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-
-                    Box(contentAlignment = Alignment.BottomEnd) {
-                        Box(
-                            modifier = Modifier
-                                .size(42.dp)
-                                .clip(CircleShape)
-                                .background(LightPurple)
-                                .clickable { onNavigateToProfile() },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Person,
-                                contentDescription = "Profile Avatar",
-                                tint = PrimaryPurple,
-                                modifier = Modifier.size(28.dp)
-                            )
-                        }
-                        Box(
-                            modifier = Modifier
-                                .size(12.dp)
-                                .clip(CircleShape)
-                                .background(SuccessGreen)
-                        )
-                    }
-                }
-            }
-
             // Greeting Section
             item {
                 Column {
                     Text(
-                        text = "Hello, $displayName 👋",
+                        text = "Hello, $displayName",
                         fontSize = 24.sp,
                         fontWeight = FontWeight.Bold,
                         color = TextPrimary
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
-                    Text(
-                        text = "Stay safe. You're not alone.",
-                        fontSize = 14.sp,
-                        color = TextSecondary
-                    )
+
                 }
             }
 
-            // Green Safety Status Card
-            item {
-                SafetyStatusCard(
-                    isSafe = true,
-                    onClick = onNavigateToSOS
-                )
+            if (journey != JourneySession.JourneyState.IDLE) {
+                item {
+                    ElevatedCard(onClick = onNavigateToJourney, modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(16.dp)) {
+                            Text(
+                                if (journey == JourneySession.JourneyState.RUNNING) "Safe Journey active" else "Journey alert active",
+                                style = MaterialTheme.typography.titleMedium
+                            )
+                            Text("Open Safe Journey", color = MaterialTheme.colorScheme.primary)
+                        }
+                    }
+                }
             }
 
             // SOS Button Section
@@ -214,15 +127,7 @@ fun HomeScreen(
 
             // Live OpenStreetMap Preview Card with Refresh & Loading state
             item {
-                OpenStreetMapCard(
-                    latitude = currentLat,
-                    longitude = currentLng,
-                    title = "Your Current Location",
-                    isLoading = isLocLoading,
-                    onRefreshLocation = {
-                        fetchLocation()
-                    }
-                )
+                JourneyLocationCard(demo = isDemoMode)
             }
 
             // Main Action Button: Start Safe Journey
@@ -341,16 +246,5 @@ fun HomeScreen(
             item { Spacer(modifier = Modifier.height(16.dp)) }
         }
 
-        if (showPermissionDialog) {
-            PermissionRationaleDialog(
-                permissionName = "Location",
-                rationaleText = "SafeHer requires location access to display your current position on the map and share it during emergencies.",
-                onDismiss = { showPermissionDialog = false },
-                onGrant = {
-                    showPermissionDialog = false
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
-                }
-            )
-        }
     }
 }

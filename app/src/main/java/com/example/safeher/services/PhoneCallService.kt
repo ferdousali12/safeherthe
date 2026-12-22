@@ -5,6 +5,8 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Bundle
+import android.telecom.TelecomManager
 import androidx.core.content.ContextCompat
 
 interface PhoneCaller {
@@ -24,12 +26,18 @@ class PhoneCallService : PhoneCaller {
             Manifest.permission.CALL_PHONE
         ) == PackageManager.PERMISSION_GRANTED
 
-        val intent = if (hasCallPermission && !isEmergencyNumber) {
-            Intent(Intent.ACTION_CALL, Uri.parse("tel:$cleanNumber"))
-        } else {
-            // Fallback or National Emergency Numbers use ACTION_DIAL (Google Play friendly)
-            Intent(Intent.ACTION_DIAL, Uri.parse("tel:$cleanNumber"))
+        val uri = Uri.fromParts("tel", cleanNumber, null)
+        if (hasCallPermission && !isEmergencyNumber) {
+            try {
+                context.getSystemService(TelecomManager::class.java)?.let {
+                    it.placeCall(uri, Bundle())
+                    return
+                }
+            } catch (_: Exception) {
+                // Let the user dial manually if the device rejects the direct call.
+            }
         }
+        val intent = Intent(Intent.ACTION_DIAL, uri)
         intent.flags = Intent.FLAG_ACTIVITY_NEW_TASK
         try {
             context.startActivity(intent)

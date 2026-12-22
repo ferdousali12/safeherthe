@@ -1,7 +1,6 @@
 package com.example.safeher.ui.theme
 
 import android.app.Activity
-import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
@@ -15,6 +14,10 @@ import androidx.core.view.WindowCompat
 private val LightColorScheme = lightColorScheme(
     primary = PrimaryPurple,
     secondary = SecondaryPurple,
+    primaryContainer = LightPurple,
+    onPrimaryContainer = TextPrimary,
+    tertiary = SuccessGreen,
+    onSurfaceVariant = TextSecondary,
     background = BackgroundLight,
     surface = SurfaceWhite,
     error = EmergencyRed,
@@ -38,7 +41,7 @@ private val DarkColorScheme = darkColorScheme(
 
 @Composable
 fun SafeHerTheme(
-    darkTheme: Boolean = isSystemInDarkTheme(),
+    darkTheme: Boolean = false,
     content: @Composable () -> Unit
 ) {
     val colorScheme = if (darkTheme) DarkColorScheme else LightColorScheme

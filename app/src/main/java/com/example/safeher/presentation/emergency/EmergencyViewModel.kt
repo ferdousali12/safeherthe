@@ -6,7 +6,7 @@ import androidx.lifecycle.viewModelScope
 import com.example.safeher.data.model.Alert
 import com.example.safeher.data.repository.AuthRepository
 import com.example.safeher.services.EmergencyManager
-import com.example.safeher.services.EmergencyService
+import com.example.safeher.data.repository.ContactRepository
 import com.example.safeher.services.LocationService
 import com.example.safeher.services.PhoneCallService
 import com.example.safeher.services.SirenService
@@ -40,6 +40,9 @@ class EmergencyViewModel : ViewModel() {
     private val _sirenActive = MutableStateFlow(false)
     val sirenActive: StateFlow<Boolean> = _sirenActive.asStateFlow()
 
+    private val _dispatchStatus = MutableStateFlow("")
+    val dispatchStatus = _dispatchStatus.asStateFlow()
+    private var dispatchJob: Job? = null
     private var countdownJob: Job? = null
     private var sirenService: SirenService? = null
 
@@ -52,8 +55,8 @@ class EmergencyViewModel : ViewModel() {
         _sosState.value = SOSState.Countdown
         _countdown.value = 5
 
+        _dispatchStatus.value = ""
         toggleSiren(context, true)
-        EmergencyService.startProtection(context, "Emergency SOS Countdown")
 
         countdownJob = viewModelScope.launch {
             for (i in 5 downTo 1) {
@@ -67,7 +70,6 @@ class EmergencyViewModel : ViewModel() {
     fun cancelCountdown(context: Context) {
         countdownJob?.cancel()
         toggleSiren(context, false)
-        EmergencyService.stopProtection(context)
         _sosState.value = SOSState.Idle
     }
 
@@ -76,9 +78,8 @@ class EmergencyViewModel : ViewModel() {
         _sosState.value = SOSState.Active
 
         val userId = authRepository.currentUser?.uid ?: "anonymous"
-        EmergencyService.startProtection(context, "ACTIVE EMERGENCY SOS")
 
-        viewModelScope.launch {
+        dispatchJob = viewModelScope.launch {
             toggleSiren(context, true)
 
             val locationProvider = LocationService(context)
@@ -87,16 +88,15 @@ class EmergencyViewModel : ViewModel() {
             val emergencyManager = EmergencyManager(locationProvider, smsSender, phoneCaller)
 
             val db = firestore
-            val preferredContact = fetchPreferredContact(userId)
-            val allContacts = fetchAllContacts(userId)
+            val contacts = authRepository.currentUser?.uid?.let {
+                ContactRepository().getEmergencyContacts(it)
+            }.orEmpty()
+            val preferredContact = (contacts.firstOrNull { it.isPreferred } ?: contacts.firstOrNull())?.phoneNumber
 
-            val recipientList = if (allContacts.isNotEmpty()) allContacts else listOfNotNull(preferredContact)
-
-            emergencyManager.executeSOS(
+            _dispatchStatus.value = emergencyManager.executeSOS(
                 context = context,
-                recipients = recipientList,
+                recipients = contacts.map { it.phoneNumber },
                 preferredPhone = preferredContact,
-                useDirectSms = false,
                 onAlertCreated = { lat, lng, _ ->
                     if (db != null && userId != "anonymous") {
                         try {
@@ -119,31 +119,6 @@ class EmergencyViewModel : ViewModel() {
         }
     }
 
-    private suspend fun fetchPreferredContact(userId: String): String? {
-        val db = firestore ?: return null
-        return try {
-            val snapshot = db.collection("users").document(userId).collection("contacts")
-                .whereEqualTo("isPreferred", true)
-                .get()
-                .await()
-            snapshot.documents.firstOrNull()?.getString("phoneNumber")
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private suspend fun fetchAllContacts(userId: String): List<String> {
-        val db = firestore ?: return emptyList()
-        return try {
-            val snapshot = db.collection("users").document(userId).collection("contacts")
-                .get()
-                .await()
-            snapshot.documents.mapNotNull { it.getString("phoneNumber") }
-        } catch (_: Exception) {
-            emptyList()
-        }
-    }
-
     fun callEmergencyNumber(context: Context, number: String) {
         PhoneCallService().makeCall(context, number)
     }
@@ -151,7 +126,8 @@ class EmergencyViewModel : ViewModel() {
     fun callPreferredContact(context: Context) {
         val userId = authRepository.currentUser?.uid ?: return
         viewModelScope.launch {
-            val preferredNumber = fetchPreferredContact(userId)
+            val preferredNumber = ContactRepository().getEmergencyContacts(userId)
+                .firstOrNull { it.isPreferred }?.phoneNumber
             if (!preferredNumber.isNullOrBlank()) {
                 PhoneCallService().makeCall(context, preferredNumber)
             }
@@ -160,7 +136,7 @@ class EmergencyViewModel : ViewModel() {
 
     fun toggleSiren(context: Context, activate: Boolean) {
         if (sirenService == null) {
-            sirenService = SirenService(context)
+            sirenService = SirenService(context.applicationContext)
         }
         if (activate) {
             sirenService?.startSiren()
@@ -190,8 +166,8 @@ class EmergencyViewModel : ViewModel() {
     }
 
     fun cancelSOS(context: Context) {
+        dispatchJob?.cancel()
         toggleSiren(context, false)
-        EmergencyService.stopProtection(context)
         _sosState.value = SOSState.Idle
     }
 

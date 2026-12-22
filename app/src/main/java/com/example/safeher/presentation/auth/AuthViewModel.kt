@@ -68,7 +68,13 @@ class AuthViewModel : ViewModel() {
                         email = email.trim(),
                         phoneNumber = phone.trim()
                     )
-                    userRepository.saveUser(newUser)
+                    val savedProfile = userRepository.saveUser(newUser)
+                    if (savedProfile.isFailure) {
+                        _isLoading.value = false
+                        _errorMessage.value = "Account created. Profile setup failed: ${savedProfile.exceptionOrNull()?.message.orEmpty()} Use Sign in to finish your profile."
+                        authRepository.logout()
+                        return@launch
+                    }
                 }
                 _isLoading.value = false
                 onSuccess()

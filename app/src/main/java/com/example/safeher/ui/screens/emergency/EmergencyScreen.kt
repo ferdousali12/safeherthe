@@ -37,7 +37,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.R
 import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SOSButton
-import com.example.safeher.components.SafeHerBottomNavBar
 import com.example.safeher.components.SafeHerButton
 import com.example.safeher.data.model.Alert
 import com.example.safeher.presentation.contacts.ContactsViewModel
@@ -64,17 +63,19 @@ fun EmergencyScreen(
     val realHistory by emergencyViewModel.emergencyHistory.collectAsState()
     val demoHistory by DemoManager.demoAlerts.collectAsState()
     val history = if (isDemoMode) demoHistory else realHistory
+    val dispatchStatus by emergencyViewModel.dispatchStatus.collectAsState()
     val sirenActive by emergencyViewModel.sirenActive.collectAsState()
 
     val realContacts by contactsViewModel.contacts.collectAsState()
     val demoContacts by DemoManager.demoContacts.collectAsState()
     val contacts = if (isDemoMode) demoContacts else realContacts
 
-    var currentLat by remember { mutableStateOf(31.5204) }
-    var currentLng by remember { mutableStateOf(74.3587) }
+    var currentLat by remember { mutableStateOf<Double?>(null) }
+    var currentLng by remember { mutableStateOf<Double?>(null) }
     var lastUpdatedTime by remember { mutableStateOf("Just now") }
 
     LaunchedEffect(Unit) {
+        if (isDemoMode) return@LaunchedEffect
         val locService = LocationService(context)
         val loc = locService.getCurrentLocation()
         if (loc != null && loc.latitude != 0.0) {
@@ -119,15 +120,6 @@ fun EmergencyScreen(
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryPurple)
             )
         },
-        bottomBar = {
-            SafeHerBottomNavBar(
-                currentRoute = "emergency",
-                onNavigateToHome = onBack,
-                onNavigateToJourney = { },
-                onNavigateToContacts = { },
-                onNavigateToProfile = { }
-            )
-        }
     ) { padding ->
         LazyColumn(
             modifier = Modifier
@@ -195,7 +187,9 @@ fun EmergencyScreen(
                                     } else {
                                         val permissionsNeeded = mutableListOf(
                                             Manifest.permission.ACCESS_FINE_LOCATION,
-                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                            Manifest.permission.ACCESS_COARSE_LOCATION,
+                                            Manifest.permission.CALL_PHONE,
+                                            Manifest.permission.SEND_SMS
                                         )
                                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                             permissionsNeeded.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -209,7 +203,7 @@ fun EmergencyScreen(
                                             emergencyViewModel.startCountdown(context)
                                         } else {
                                             rationalePermissionName = "Location & Emergency"
-                                            rationaleText = "SafeHer requires location permissions to fetch your GPS coordinates during an emergency."
+                                            rationaleText = "Allow SafeHer to call and text trusted contacts and include your location during SOS."
                                             showPermissionRationale = true
                                         }
                                     }
@@ -241,7 +235,7 @@ fun EmergencyScreen(
                                     color = EmergencyRed
                                 )
                                 Spacer(modifier = Modifier.height(6.dp))
-                                Text("Siren active, GPS logged, SMS intent sent.", fontSize = 13.sp, color = TextSecondary)
+                                Text(dispatchStatus.ifBlank { "Contacting your trusted contacts…" }, fontSize = 13.sp, color = TextSecondary)
                                 Spacer(modifier = Modifier.height(16.dp))
                                 SafeHerButton(
                                     text = "End Emergency",
@@ -320,6 +314,7 @@ fun EmergencyScreen(
                                     }
 
                                     Button(
+                                        enabled = !isDemoMode,
                                         onClick = { PhoneCallService().makeCall(context, contact.phoneNumber) },
                                         shape = RoundedCornerShape(16.dp),
                                         colors = ButtonDefaults.buttonColors(containerColor = PrimaryPurple)
@@ -346,6 +341,7 @@ fun EmergencyScreen(
                     horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     Button(
+                        enabled = !isDemoMode,
                         onClick = { emergencyViewModel.callEmergencyNumber(context, "15") },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
@@ -357,6 +353,7 @@ fun EmergencyScreen(
                     }
 
                     Button(
+                        enabled = !isDemoMode,
                         onClick = { emergencyViewModel.callEmergencyNumber(context, "1122") },
                         shape = RoundedCornerShape(16.dp),
                         colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
@@ -386,10 +383,13 @@ fun EmergencyScreen(
                             Spacer(modifier = Modifier.width(8.dp))
                             Text("GPS Location Fix", fontWeight = FontWeight.Bold, fontSize = 15.sp, color = TextPrimary)
                         }
-                        Text("Latitude: $currentLat, Longitude: $currentLng", fontSize = 13.sp, color = TextSecondary)
-                        Text("Accuracy: High (GPS) • Last Updated: $lastUpdatedTime", fontSize = 12.sp, color = TextSecondary)
+                        Text(if (currentLat == null || currentLng == null) "Location unavailable" else "Latitude: $currentLat, Longitude: $currentLng", fontSize = 13.sp, color = TextSecondary)
+                        if (currentLat != null && currentLng != null) {
+                            Text("Last updated: $lastUpdatedTime", fontSize = 12.sp, color = TextSecondary)
+                        }
 
                         Button(
+                            enabled = currentLat != null && currentLng != null,
                             onClick = {
                                 val mapsUrl = "https://maps.google.com/?q=$currentLat,$currentLng"
                                 val intent = Intent(Intent.ACTION_VIEW, Uri.parse(mapsUrl))
@@ -438,7 +438,7 @@ fun EmergencyScreen(
                                     }
                                     Spacer(modifier = Modifier.height(4.dp))
                                     Text(text = "Time: $dateStr", fontSize = 12.sp, color = TextSecondary)
-                                    Text(text = "Location: ${alert.latitude}, ${alert.longitude}", fontSize = 12.sp, color = TextSecondary)
+                                    Text(text = if (alert.latitude == null || alert.longitude == null) "Location unavailable" else "Location: ${alert.latitude}, ${alert.longitude}", fontSize = 12.sp, color = TextSecondary)
                                 }
                             }
                         }
@@ -458,7 +458,9 @@ fun EmergencyScreen(
                     showPermissionRationale = false
                     val permissions = mutableListOf(
                         Manifest.permission.ACCESS_FINE_LOCATION,
-                        Manifest.permission.ACCESS_COARSE_LOCATION
+                        Manifest.permission.ACCESS_COARSE_LOCATION,
+                        Manifest.permission.CALL_PHONE,
+                        Manifest.permission.SEND_SMS
                     )
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         permissions.add(Manifest.permission.POST_NOTIFICATIONS)

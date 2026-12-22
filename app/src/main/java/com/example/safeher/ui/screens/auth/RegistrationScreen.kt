@@ -2,11 +2,14 @@ package com.example.safeher.ui.screens.auth
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -41,6 +44,8 @@ fun RegistrationScreen(
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
@@ -63,7 +68,7 @@ fun RegistrationScreen(
             SafeHerTextField(
                 value = fullName,
                 onValueChange = { fullName = it },
-                label = "Full Name"
+                label = "Full Name", modifier = Modifier.testTag("register-name")
             )
             Spacer(modifier = Modifier.height(12.dp))
 
@@ -71,6 +76,7 @@ fun RegistrationScreen(
                 value = email,
                 onValueChange = { email = it },
                 label = "Email Address",
+                modifier = Modifier.testTag("register-email"),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Email)
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -79,6 +85,7 @@ fun RegistrationScreen(
                 value = phone,
                 onValueChange = { phone = it },
                 label = "Phone Number (e.g. +923001234567)",
+                modifier = Modifier.testTag("register-phone"),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone)
             )
             Spacer(modifier = Modifier.height(12.dp))
@@ -87,6 +94,7 @@ fun RegistrationScreen(
                 value = password,
                 onValueChange = { password = it },
                 label = "Password (min 6 characters)",
+                modifier = Modifier.testTag("register-password"),
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password)
             )

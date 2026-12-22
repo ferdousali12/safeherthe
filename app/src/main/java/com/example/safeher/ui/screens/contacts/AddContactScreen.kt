@@ -2,6 +2,8 @@ package com.example.safeher.ui.screens.contacts
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -13,6 +15,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -34,14 +39,16 @@ fun AddContactScreen(
 ) {
     val isDemoMode by DemoManager.isDemoMode.collectAsState()
     val errorMessage by viewModel.errorMessage.collectAsState()
+    val loading by viewModel.isLoading.collectAsState()
+    var formError by remember { mutableStateOf<String?>(null) }
 
     var name by remember { mutableStateOf("") }
-    var phone by remember { mutableStateOf("+92") }
+    var phone by remember { mutableStateOf("") }
     var relationship by remember { mutableStateOf("Friend") }
     var isPreferred by remember { mutableStateOf(false) }
 
     var dropdownExpanded by remember { mutableStateOf(false) }
-    val relationshipOptions = listOf("Primary Contact", "Backup Contact", "Mother", "Father", "Sister", "Brother", "Friend", "Spouse")
+    val relationshipOptions = listOf("Mother", "Father", "Sister", "Brother", "Friend", "Spouse", "Other")
 
     Scaffold(
         topBar = {
@@ -61,6 +68,8 @@ fun AddContactScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(BackgroundLight)
+                .imePadding()
+                .verticalScroll(rememberScrollState())
                 .padding(24.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
@@ -72,42 +81,11 @@ fun AddContactScreen(
             ) {
                 Spacer(modifier = Modifier.height(8.dp))
 
-                // Hero Illustration Box
-                Box(
-                    modifier = Modifier
-                        .size(110.dp)
-                        .background(LightPurple, CircleShape),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Icon(
-                        imageVector = Icons.Default.Person,
-                        contentDescription = null,
-                        tint = PrimaryPurple,
-                        modifier = Modifier.size(54.dp)
-                    )
-                }
-
-                Text(
-                    text = "Add a Trusted Contact",
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = TextPrimary
-                )
-
-                Text(
-                    text = "Choose someone who can help you in case of an emergency.",
-                    fontSize = 14.sp,
-                    color = TextSecondary,
-                    textAlign = TextAlign.Center,
-                    modifier = Modifier.padding(horizontal = 16.dp)
-                )
-
-                Spacer(modifier = Modifier.height(12.dp))
-
                 SafeHerTextField(
                     value = name,
                     onValueChange = { name = it },
                     label = "Contact Name",
+                    modifier = Modifier.testTag("contact-name"),
                     leadingIcon = Icons.Default.Person
                 )
 
@@ -115,6 +93,8 @@ fun AddContactScreen(
                     value = phone,
                     onValueChange = { phone = it },
                     label = "Phone Number (e.g. +923001234567)",
+                    modifier = Modifier.testTag("contact-phone"),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                     leadingIcon = Icons.Default.Phone
                 )
 
@@ -151,11 +131,6 @@ fun AddContactScreen(
                                 text = { Text(option) },
                                 onClick = {
                                     relationship = option
-                                    if (option == "Primary Contact") {
-                                        isPreferred = true
-                                    } else if (option == "Backup Contact") {
-                                        isPreferred = false
-                                    }
                                     dropdownExpanded = false
                                 }
                             )
@@ -163,13 +138,19 @@ fun AddContactScreen(
                     }
                 }
 
-                if (errorMessage != null && !isDemoMode) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("Primary contact")
+                    Switch(checked = isPreferred, onCheckedChange = { isPreferred = it })
+                }
+
+                val error = formError ?: errorMessage.takeUnless { isDemoMode }
+                if (error != null) {
                     Card(
                         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.errorContainer),
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            text = errorMessage!!,
+                            text = error,
                             color = MaterialTheme.colorScheme.onErrorContainer,
                             fontSize = 13.sp,
                             modifier = Modifier.padding(12.dp)
@@ -179,13 +160,20 @@ fun AddContactScreen(
             }
 
             SafeHerButton(
-                text = "Save Contact",
+                text = if (loading && !isDemoMode) "Saving…" else "Save Contact",
+                enabled = isDemoMode || !loading,
                 onClick = {
+                    formError = when {
+                        name.isBlank() -> "Enter a name."
+                        !Regex("""\+[1-9]\d{6,14}""").matches(phone.trim()) -> "Enter a phone number with its country code."
+                        else -> null
+                    }
+                    if (formError != null) return@SafeHerButton
                     if (isDemoMode) {
                         val newContact = Contact(
                             userId = DemoManager.demoUser.uid,
-                            name = name,
-                            phoneNumber = phone,
+                            name = name.trim(),
+                            phoneNumber = phone.trim(),
                             relationship = relationship,
                             isPreferred = isPreferred
                         )

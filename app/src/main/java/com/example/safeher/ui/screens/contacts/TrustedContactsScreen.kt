@@ -1,41 +1,27 @@
 package com.example.safeher.ui.screens.contacts
 
-import android.Manifest
-import android.content.pm.PackageManager
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Call
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.MoreVert
-import androidx.compose.material.icons.filled.Person
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.example.safeher.components.PermissionRationaleDialog
 import com.example.safeher.components.SafeHerBottomNavBar
 import com.example.safeher.data.model.Contact
 import com.example.safeher.presentation.contacts.ContactsViewModel
-import com.example.safeher.services.PhoneCallService
-import com.example.safeher.ui.theme.*
 import com.example.safeher.utils.DemoManager
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -49,46 +35,26 @@ fun TrustedContactsScreen(
     viewModel: ContactsViewModel = viewModel()
 ) {
     val context = LocalContext.current
-    val isDemoMode by DemoManager.isDemoMode.collectAsState()
-    val realContacts by viewModel.contacts.collectAsState()
-    val demoContacts by DemoManager.demoContacts.collectAsState()
+    val demo by DemoManager.isDemoMode.collectAsState()
+    val savedContacts by viewModel.contacts.collectAsState()
+    val sampleContacts by DemoManager.demoContacts.collectAsState()
+    val loading by viewModel.isLoading.collectAsState()
+    val error by viewModel.errorMessage.collectAsState()
+    val contacts = (if (demo) sampleContacts else savedContacts).sortedByDescending { it.isPreferred }
 
-    val contacts = if (isDemoMode) demoContacts else realContacts
-
-    var pendingCallNumber by remember { mutableStateOf("") }
-    var showPermissionDialog by remember { mutableStateOf(false) }
-
-    val callPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { _ ->
-        if (pendingCallNumber.isNotBlank()) {
-            PhoneCallService().makeCall(context, pendingCallNumber)
-            pendingCallNumber = ""
-        }
-    }
+    var pendingRemoval by remember { mutableStateOf<Contact?>(null) }
+    var dialError by remember { mutableStateOf(false) }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Trusted Contacts", color = Color.White, fontWeight = FontWeight.Bold) },
+                title = { Text("Trusted Contacts") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
                     }
                 },
-                actions = {
-                    Box(
-                        modifier = Modifier
-                            .padding(end = 12.dp)
-                            .size(36.dp)
-                            .background(Color.White, CircleShape)
-                            .clickable { onNavigateToAddContact() },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(Icons.Default.Add, contentDescription = "Add Contact", tint = PrimaryPurple)
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = PrimaryPurple)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface)
             )
         },
         bottomBar = {
@@ -96,189 +62,103 @@ fun TrustedContactsScreen(
                 currentRoute = "contacts",
                 onNavigateToHome = onNavigateToHome,
                 onNavigateToJourney = onNavigateToJourney,
-                onNavigateToContacts = { },
+                onNavigateToContacts = {},
                 onNavigateToProfile = onNavigateToProfile
             )
         }
     ) { padding ->
         LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .background(BackgroundLight)
-                .padding(20.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            modifier = Modifier.fillMaxSize().padding(padding).testTag("contacts-content"),
+            contentPadding = PaddingValues(20.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Subtitle Description
             item {
-                Text(
-                    text = "Your trusted people who will be notified during emergencies.",
-                    fontSize = 14.sp,
-                    color = TextSecondary
-                )
+                Card(colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
+                    Column(Modifier.fillMaxWidth().padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Text("Your safety circle", style = MaterialTheme.typography.titleLarge)
+                        Text("SafeHer calls a primary contact first, then texts your saved contacts during SOS.")
+                        Button(onClick = onNavigateToAddContact) {
+                            Icon(Icons.Default.Add, contentDescription = null)
+                            Spacer(Modifier.width(6.dp))
+                            Text("Add contact")
+                        }
+                    }
+                }
             }
-
-            // Contact Items
-            items(contacts) { contact ->
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = SurfaceWhite),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .shadow(2.dp, RoundedCornerShape(16.dp))
+            if (loading && !demo) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+            if (!demo) error?.let { message ->
+                item {
+                    Text(message, color = MaterialTheme.colorScheme.error)
+                    TextButton(onClick = { viewModel.loadContacts() }) { Text("Retry") }
+                }
+            }
+            if (dialError) item { Text("Could not open the phone app.", color = MaterialTheme.colorScheme.error) }
+            if (contacts.isEmpty() && (demo || (!loading && error == null))) {
+                item { Text("No trusted contacts yet. Add someone you can reach in an emergency.") }
+            }
+            items(contacts, key = { it.id }) { contact ->
+                var menuOpen by remember { mutableStateOf(false) }
+                OutlinedCard(
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = CardDefaults.outlinedCardColors(containerColor = MaterialTheme.colorScheme.surface)
                 ) {
                     Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(16.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                        Modifier.fillMaxWidth().padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            Box(
-                                modifier = Modifier
-                                    .size(50.dp)
-                                    .background(LightPurple, CircleShape),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Person,
-                                    contentDescription = null,
-                                    tint = PrimaryPurple,
-                                    modifier = Modifier.size(28.dp)
-                                )
-                            }
-                            Spacer(modifier = Modifier.width(14.dp))
-                            Column {
-                                Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Text(
-                                        text = contact.name,
-                                        fontWeight = FontWeight.Bold,
-                                        fontSize = 16.sp,
-                                        color = TextPrimary
-                                    )
-                                    Spacer(modifier = Modifier.width(8.dp))
-                                    Surface(
-                                        color = LightPurple,
-                                        shape = RoundedCornerShape(12.dp)
-                                    ) {
-                                        Text(
-                                            text = if (contact.isPreferred) "Primary" else "Secondary",
-                                            color = PrimaryPurple,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                                Spacer(modifier = Modifier.height(2.dp))
-                                Text(
-                                    text = contact.phoneNumber,
-                                    fontSize = 13.sp,
-                                    color = TextSecondary
-                                )
+                        Surface(shape = CircleShape, color = MaterialTheme.colorScheme.primaryContainer) {
+                            Box(Modifier.size(40.dp), contentAlignment = Alignment.Center) {
+                                Text(contact.name.trim().firstOrNull()?.uppercase() ?: "?")
                             }
                         }
-
-                        Row(verticalAlignment = Alignment.CenterVertically) {
-                            IconButton(
-                                onClick = {
-                                    val hasPermission = ContextCompat.checkSelfPermission(
-                                        context,
-                                        Manifest.permission.CALL_PHONE
-                                    ) == PackageManager.PERMISSION_GRANTED
-
-                                    if (hasPermission) {
-                                        PhoneCallService().makeCall(context, contact.phoneNumber)
-                                    } else {
-                                        pendingCallNumber = contact.phoneNumber
-                                        showPermissionDialog = true
-                                    }
+                        Column(Modifier.weight(1f)) {
+                            Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                            Text(contact.phoneNumber, style = MaterialTheme.typography.bodyMedium)
+                            val detail = listOfNotNull(
+                                "Primary".takeIf { contact.isPreferred }, contact.relationship.takeIf { it.isNotBlank() }
+                            ).distinct().joinToString(" · ")
+                            if (detail.isNotBlank()) Text(detail, color = MaterialTheme.colorScheme.tertiary)
+                        }
+                        if (!demo) {
+                            IconButton(onClick = {
+                                dialError = try {
+                                    context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", contact.phoneNumber, null)))
+                                    false
+                                } catch (_: android.content.ActivityNotFoundException) {
+                                    true
                                 }
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Default.Call,
-                                    contentDescription = "Call Contact",
-                                    tint = PrimaryPurple
-                                )
+                            }) { Icon(Icons.Default.Call, contentDescription = "Call ${contact.name}") }
+                        }
+                        Box {
+                            IconButton(onClick = { menuOpen = true }) {
+                                Icon(Icons.Default.MoreVert, contentDescription = "Options for ${contact.name}")
                             }
-                            IconButton(onClick = { /* More Options */ }) {
-                                Icon(
-                                    imageVector = Icons.Default.MoreVert,
-                                    contentDescription = "Options",
-                                    tint = TextSecondary
-                                )
+                            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                                DropdownMenuItem(text = { Text("Remove contact") }, onClick = {
+                                    menuOpen = false
+                                    pendingRemoval = contact
+                                })
                             }
                         }
                     }
                 }
             }
-
-            // Outlined Add Contact Button
-            item {
-                OutlinedButton(
-                    onClick = onNavigateToAddContact,
-                    shape = RoundedCornerShape(24.dp),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = PrimaryPurple),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                ) {
-                    Icon(Icons.Default.Add, contentDescription = null, tint = PrimaryPurple)
-                    Spacer(modifier = Modifier.width(8.dp))
-                    Text("Add Contact", fontSize = 15.sp, fontWeight = FontWeight.Bold)
-                }
-            }
-
-            // Informational Card: Stay Connected
-            item {
-                Card(
-                    shape = RoundedCornerShape(16.dp),
-                    colors = CardDefaults.cardColors(containerColor = LightPurple),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(16.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(36.dp)
-                                .background(SuccessGreen, CircleShape),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Default.Check, contentDescription = null, tint = Color.White, modifier = Modifier.size(20.dp))
-                        }
-                        Spacer(modifier = Modifier.width(14.dp))
-                        Column {
-                            Text(
-                                text = "Stay Connected",
-                                fontWeight = FontWeight.Bold,
-                                fontSize = 15.sp,
-                                color = TextPrimary
-                            )
-                            Spacer(modifier = Modifier.height(2.dp))
-                            Text(
-                                text = "Your contacts will be notified in case of an emergency.",
-                                fontSize = 12.sp,
-                                color = TextSecondary
-                            )
-                        }
-                    }
-                }
-            }
         }
+    }
 
-        if (showPermissionDialog) {
-            PermissionRationaleDialog(
-                permissionName = "Phone Calling",
-                rationaleText = "SafeHer requires Phone Call permission to place direct emergency calls to your trusted contacts.",
-                onDismiss = { showPermissionDialog = false },
-                onGrant = {
-                    showPermissionDialog = false
-                    callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                }
-            )
-        }
+    pendingRemoval?.let { contact ->
+        AlertDialog(
+            onDismissRequest = { pendingRemoval = null },
+            title = { Text("Remove ${contact.name}?") },
+            text = { Text("This contact will be removed from your safety circle.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    if (demo) DemoManager.deleteDemoContact(contact.id) else viewModel.deleteContact(contact.id)
+                    pendingRemoval = null
+                }) { Text("Remove", color = MaterialTheme.colorScheme.error) }
+            },
+            dismissButton = { TextButton(onClick = { pendingRemoval = null }) { Text("Cancel") } }
+        )
     }
 }

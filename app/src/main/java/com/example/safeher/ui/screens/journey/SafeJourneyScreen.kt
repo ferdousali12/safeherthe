@@ -1,6 +1,9 @@
 package com.example.safeher.ui.screens.journey
 
+import android.Manifest
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -11,64 +14,56 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.safeher.components.SafeHerButton
-import com.example.safeher.components.OpenStreetMapCard
+import com.example.safeher.components.JourneyLocationCard
+import com.example.safeher.utils.DemoManager
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import com.example.safeher.components.SafeHerTextField
-import com.example.safeher.presentation.journey.JourneyViewModel
-import com.example.safeher.services.LocationService
+import com.example.safeher.presentation.journey.JourneySession
+import com.example.safeher.services.EmergencyService
 import com.example.safeher.ui.theme.EmergencyRed
-import kotlinx.coroutines.MainScope
 import kotlinx.coroutines.launch
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SafeJourneyScreen(
-    onBack: () -> Unit,
-    viewModel: JourneyViewModel = viewModel()
+    onBack: () -> Unit
 ) {
     val context = LocalContext.current
-    val journeyState by viewModel.journeyState.collectAsState()
-    val destination by viewModel.destination.collectAsState()
-    val unsafePerson by viewModel.unsafePerson.collectAsState()
-    val timerSeconds by viewModel.timerSecondsRemaining.collectAsState()
-    val countdownSeconds by viewModel.countdownSeconds.collectAsState()
-    val backupPhone by viewModel.backupPhone.collectAsState()
+    val session = EmergencyService.journey
+    val demo by DemoManager.isDemoMode.collectAsState()
+    val journeyState by session.journeyState.collectAsState()
+    val destination by session.destination.collectAsState()
+    val unsafePerson by session.unsafePerson.collectAsState()
+    val timerSeconds by session.timerSecondsRemaining.collectAsState()
+    val countdownSeconds by session.countdownSeconds.collectAsState()
+    val backupPhone by session.backupPhone.collectAsState()
+    val dispatchStatus by session.dispatchStatus.collectAsState()
 
     var destInput by remember { mutableStateOf("") }
     var durationInput by remember { mutableStateOf("30") }
     var unsafeNoteInput by remember { mutableStateOf("") }
-    var showError by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf<String?>(null) }
 
-    var currentLat by remember { mutableDoubleStateOf(0.0) }
-    var currentLng by remember { mutableDoubleStateOf(0.0) }
-    var isLocLoading by remember { mutableStateOf(false) }
-
-    val fetchLocation = {
-        isLocLoading = true
-        MainScope().launch {
-            val locService = LocationService(context)
-            val loc = locService.getCurrentLocation()
-            if (loc != null) {
-                currentLat = loc.latitude
-                currentLng = loc.longitude
-            }
-            isLocLoading = false
+    val startPermissions = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        val duration = durationInput.toIntOrNull() ?: return@rememberLauncherForActivityResult
+        if (!EmergencyService.startJourney(context, destInput.trim(), duration, unsafeNoteInput.trim())) {
+            Toast.makeText(context, "Could not start the journey timer", Toast.LENGTH_LONG).show()
         }
-    }
-
-    LaunchedEffect(Unit) {
-        fetchLocation()
     }
 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Safe Journey & Background Protection") },
+                title = { Text("Safe Journey") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
@@ -82,17 +77,20 @@ fun SafeJourneyScreen(
                 .fillMaxSize()
                 .padding(padding)
                 .background(
-                    if (journeyState == JourneyViewModel.JourneyState.UNSAFE || journeyState == JourneyViewModel.JourneyState.EXPIRED)
+                    if (journeyState == JourneySession.JourneyState.UNSAFE)
                         EmergencyRed.copy(alpha = 0.1f)
                     else
                         MaterialTheme.colorScheme.background
                 )
+                .imePadding()
+                .verticalScroll(rememberScrollState())
+                .testTag("journey-content")
                 .padding(20.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(16.dp)
         ) {
             when (journeyState) {
-                JourneyViewModel.JourneyState.IDLE -> {
+                JourneySession.JourneyState.IDLE -> {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp)
@@ -102,13 +100,13 @@ fun SafeJourneyScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text("Start Safe Journey", fontWeight = FontWeight.Bold, fontSize = 20.sp, color = MaterialTheme.colorScheme.primary)
-                            SafeHerTextField(value = destInput, onValueChange = { destInput = it; showError = false }, label = "Destination (e.g. Home)")
+                            SafeHerTextField(value = destInput, onValueChange = { destInput = it; error = null }, label = "Destination (e.g. Home)", modifier = Modifier.testTag("journey-destination"))
                             SafeHerTextField(value = durationInput, onValueChange = { durationInput = it }, label = "Expected Duration (minutes)")
                             SafeHerTextField(value = unsafeNoteInput, onValueChange = { unsafeNoteInput = it }, label = "Person you feel unsafe about (optional)")
 
-                            if (showError) {
+                            if (error != null) {
                                 Text(
-                                    text = "Please enter a valid destination.",
+                                    text = error.orEmpty(),
                                     color = EmergencyRed,
                                     fontSize = 13.sp,
                                     fontWeight = FontWeight.Medium
@@ -119,12 +117,25 @@ fun SafeJourneyScreen(
                             SafeHerButton(
                                 text = "Start Journey",
                                 onClick = {
-                                    if (destInput.isBlank()) {
-                                        showError = true
-                                        Toast.makeText(context, "Please enter a destination", Toast.LENGTH_SHORT).show()
-                                    } else {
-                                        val duration = durationInput.toIntOrNull() ?: 30
-                                        viewModel.startJourney(context, destInput, duration, unsafeNoteInput)
+                                    val duration = durationInput.toIntOrNull()
+                                    when {
+                                        destInput.isBlank() -> error = "Enter a destination."
+                                        duration == null || duration !in 1..EmergencyService.MAX_JOURNEY_MINUTES ->
+                                            error = "Enter a duration from 1 to 1440 minutes."
+                                        demo -> {
+                                            if (!EmergencyService.startJourney(context, destInput.trim(), duration, unsafeNoteInput.trim())) {
+                                                error = "Could not start the demo journey."
+                                            }
+                                        }
+                                        else -> startPermissions.launch(buildList {
+                                            add(Manifest.permission.ACCESS_FINE_LOCATION)
+                                            add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                                            add(Manifest.permission.CALL_PHONE)
+                                            add(Manifest.permission.SEND_SMS)
+                                            if (android.os.Build.VERSION.SDK_INT >= 33) {
+                                                add(Manifest.permission.POST_NOTIFICATIONS)
+                                            }
+                                        }.toTypedArray())
                                     }
                                 }
                             )
@@ -132,16 +143,10 @@ fun SafeJourneyScreen(
                     }
 
                     // Live Location Map preview in Idle state
-                    OpenStreetMapCard(
-                        latitude = currentLat,
-                        longitude = currentLng,
-                        title = "Your Current Location",
-                        isLoading = isLocLoading,
-                        onRefreshLocation = { fetchLocation() }
-                    )
+                    JourneyLocationCard(demo = demo)
                 }
 
-                JourneyViewModel.JourneyState.RUNNING -> {
+                JourneySession.JourneyState.RUNNING -> {
                     val mins = timerSeconds / 60
                     val secs = timerSeconds % 60
                     Card(
@@ -172,7 +177,7 @@ fun SafeJourneyScreen(
                                 horizontalArrangement = Arrangement.spacedBy(12.dp)
                             ) {
                                 Button(
-                                    onClick = { viewModel.stopSirenAndEndJourney(context) },
+                                    onClick = { session.stopSirenAndEndJourney() },
                                     modifier = Modifier.weight(1f).height(48.dp),
                                     shape = RoundedCornerShape(12.dp)
                                 ) {
@@ -180,7 +185,7 @@ fun SafeJourneyScreen(
                                 }
 
                                 Button(
-                                    onClick = { viewModel.triggerUnsafe(context) },
+                                    onClick = { session.triggerUnsafe(context) },
                                     modifier = Modifier.weight(1f).height(48.dp),
                                     colors = ButtonDefaults.buttonColors(containerColor = EmergencyRed),
                                     shape = RoundedCornerShape(12.dp)
@@ -194,16 +199,10 @@ fun SafeJourneyScreen(
                     }
 
                     // Live Journey Tracking Map
-                    OpenStreetMapCard(
-                        latitude = currentLat,
-                        longitude = currentLng,
-                        title = "Live Journey Tracking",
-                        isLoading = isLocLoading,
-                        onRefreshLocation = { fetchLocation() }
-                    )
+                    JourneyLocationCard(demo = demo)
                 }
 
-                JourneyViewModel.JourneyState.COUNTDOWN -> {
+                JourneySession.JourneyState.COUNTDOWN -> {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(20.dp),
@@ -219,13 +218,13 @@ fun SafeJourneyScreen(
                         Spacer(modifier = Modifier.height(12.dp))
                         SafeHerButton(
                             text = "CANCEL ACCIDENTAL ALARM",
-                            onClick = { viewModel.cancelCountdown(context) },
+                            onClick = { session.cancelCountdown(context) },
                             isDestructive = false
                         )
                     }
                 }
 
-                JourneyViewModel.JourneyState.EXPIRED, JourneyViewModel.JourneyState.UNSAFE -> {
+                JourneySession.JourneyState.UNSAFE -> {
                     Card(
                         modifier = Modifier.fillMaxWidth(),
                         shape = RoundedCornerShape(16.dp),
@@ -237,19 +236,19 @@ fun SafeJourneyScreen(
                             verticalArrangement = Arrangement.spacedBy(16.dp)
                         ) {
                             Text(
-                                text = if (journeyState == JourneyViewModel.JourneyState.EXPIRED) "Timer Expired! Emergency Triggered" else "EMERGENCY: I Feel Unsafe!",
+                                text = "Journey emergency",
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 20.sp,
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
                             Text(
-                                text = "Siren is active, primary contact called, and location SMS is prepared.",
+                                text = dispatchStatus.ifBlank { "Contacting your trusted contacts…" },
                                 color = MaterialTheme.colorScheme.onErrorContainer
                             )
 
                             if (!backupPhone.isNullOrBlank()) {
                                 OutlinedButton(
-                                    onClick = { viewModel.callBackupContact(context) },
+                                    onClick = { session.callBackupContact(context) },
                                     modifier = Modifier.fillMaxWidth().height(48.dp)
                                 ) {
                                     Icon(Icons.Default.Warning, contentDescription = null)
@@ -262,7 +261,7 @@ fun SafeJourneyScreen(
 
                             SafeHerButton(
                                 text = "STOP SIREN & END EMERGENCY",
-                                onClick = { viewModel.stopSirenAndEndJourney(context) },
+                                onClick = { session.stopSirenAndEndJourney() },
                                 isDestructive = true
                             )
                         }
