@@ -1,5 +1,9 @@
 package com.example.safeher
 
+import android.Manifest
+import android.view.View
+import android.view.ViewGroup
+
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
@@ -12,6 +16,9 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertTrue
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -64,6 +71,18 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithText("Journey").performClick()
             compose.onNode(map).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Allow location access to show your position.").performScrollTo().assertIsDisplayed()
+
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("home-content").performScrollToNode(map)
+            waitForText("Lat: 31.5204, Lng: 74.3587")
+            assertPin(scenario)
+
+            compose.onNodeWithText("Journey").performClick()
+            compose.onNode(map).performScrollTo().assertIsDisplayed()
+            waitForText("Lat: 31.5204, Lng: 74.3587")
+            assertPin(scenario)
             compose.onNodeWithContentDescription("Back").performClick()
 
             compose.onNodeWithText("Profile").performClick()
@@ -124,6 +143,27 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithText("+12025550101").assertDoesNotExist()
         }
         auth.signOut()
+    }
+
+    private fun assertPin(scenario: ActivityScenario<MainActivity>) {
+        scenario.onActivity { activity ->
+            val marker = findMap(activity.window.decorView)?.overlays?.filterIsInstance<Marker>()?.firstOrNull()
+            val point = marker?.position
+            assertTrue("The journey map has a marker at the injected coordinates",
+                point != null && kotlin.math.abs(point.latitude - 31.5204) < 0.0001 &&
+                    kotlin.math.abs(point.longitude - 74.3587) < 0.0001
+            )
+        }
+    }
+
+    private fun findMap(view: View): MapView? {
+        if (view is MapView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findMap(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
     }
 
     private fun enter(tag: String, value: String) {
