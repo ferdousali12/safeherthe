@@ -49,7 +49,7 @@ jobs:
           sha256sum "${RUNNER_TEMP}/safeher-phone/SafeHer-debug.apk"
       - uses: actions/upload-artifact@v7
         with:
-          name: SafeHer-phone-test
+          archive: false
           path: ${{ runner.temp }}/safeher-phone/SafeHer-debug.apk
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
