@@ -1,7 +1,7 @@
 name: Android checks
 on:
   push:
-    branches: [master, 'fix/**']
+    branches: [master]
   pull_request:
     branches: [master]
 
@@ -17,10 +17,10 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '17'
+          java-version: '25'
       - uses: android-actions/setup-android@v4
       - name: Install Android SDK
-        run: sdkmanager 'platforms;android-37' 'build-tools;36.0.0'
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
       - name: Build and run unit tests
         run: bash gradlew :app:assembleDebug :app:testDebugUnitTest
       - name: Enable KVM
