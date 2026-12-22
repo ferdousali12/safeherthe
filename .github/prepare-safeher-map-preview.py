@@ -10,7 +10,7 @@ from pathlib import Path
 from PIL import Image, ImageDraw, ImageFont
 
 for name in ("02-home-live-map", "03-safe-journey"):
-    path = Path(f"captures/slides-{name}.png")
+    path = next(Path("captures").rglob(f"slides-{name}.png"))
     shot = Image.open(path).convert("RGB")
     width, height = shot.size
     print(f"SHOT {name} {width} {height}")
