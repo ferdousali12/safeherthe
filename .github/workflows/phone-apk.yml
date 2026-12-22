@@ -15,6 +15,15 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
+      - name: Select and record the source commit
+        shell: bash
+        run: |
+          requested="$(git log -1 --format=%B | sed -n 's/^SafeHer-Master-Commit: \([0-9a-f]\{40\}\)$/\1/p')"
+          if [[ -n "$requested" ]]; then
+            git merge-base --is-ancestor "$requested" refs/remotes/origin/master
+            git checkout --detach "$requested"
+          fi
+          git rev-parse HEAD
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
