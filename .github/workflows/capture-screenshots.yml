@@ -88,3 +88,59 @@ jobs:
           path: app/build/outputs/connected_android_test_additional_output/**/slides-*.png
           if-no-files-found: error
           retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-01-sign-in.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-02-home-live-map.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-03-safe-journey.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-04-profile.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-05-medical-details-edit.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-06-edit-trusted-contact.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-07-trusted-contacts.png
+          if-no-files-found: warn
+          retention-days: 30
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          archive: false
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-08-emergency-sos.png
+          if-no-files-found: warn
+          retention-days: 30
