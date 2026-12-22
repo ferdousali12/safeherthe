@@ -1,6 +1,8 @@
 package com.example.safeher
 
 import android.Manifest
+import android.graphics.Bitmap
+import java.io.File
 import android.view.View
 import android.view.ViewGroup
 
@@ -53,6 +55,8 @@ class FirebaseAccountFlowTest {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForText("Get Started")
             compose.onNodeWithText("Get Started").performClick()
+            waitForText("Login")
+            capture("01-sign-in")
             compose.onNodeWithText("Don't have an account? Register").performScrollTo().performClick()
 
             enter("register-name", "Test Account")
@@ -78,15 +82,18 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithTag("home-content").performScrollToNode(map)
             waitForText("Lat: 31.5204, Lng: 74.3587")
             assertPin(scenario)
+            capture("02-home-live-map")
 
             compose.onNodeWithText("Journey").performClick()
             compose.onNode(map).performScrollTo().assertIsDisplayed()
             waitForText("Lat: 31.5204, Lng: 74.3587")
             assertPin(scenario)
+            capture("03-safe-journey")
             compose.onNodeWithContentDescription("Back").performClick()
 
             compose.onNodeWithText("Profile").performClick()
             waitForText("Test Account")
+            capture("04-profile")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Edit profile"))
             compose.onNodeWithText("Edit profile").performClick()
             compose.onNodeWithTag("profile-name").performTextReplacement("Updated Account")
@@ -105,6 +112,7 @@ class FirebaseAccountFlowTest {
                 WindowCompat.getInsetsController(activity.window, activity.window.decorView)
                     .hide(WindowInsetsCompat.Type.ime())
             }
+            capture("05-medical-details-edit")
             compose.onNodeWithText("Save medical details").performScrollTo().performClick()
             waitForText("Edit medical details")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("O+"))
@@ -121,6 +129,7 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithContentDescription("Options for Emergency Test").performClick()
             compose.onNodeWithText("Edit contact").performClick()
             compose.onNodeWithTag("contact-phone").assertTextContains("+12025550101")
+            capture("06-edit-trusted-contact")
             compose.onNodeWithTag("contact-phone").performTextReplacement("+12025550102")
             compose.onNodeWithText("Save Changes").performScrollTo().performClick()
             waitForText("Your safety circle")
@@ -141,8 +150,30 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithText("Manage trusted contacts").performClick()
             waitForText("+12025550102")
             compose.onNodeWithText("+12025550101").assertDoesNotExist()
+            capture("07-trusted-contacts")
+
+            compose.onNodeWithText("Home").performClick()
+            val sos = hasText("SOS")
+            compose.onNodeWithTag("home-content").performScrollToNode(sos)
+            compose.onNode(sos).performClick()
+            waitForText("Emergency SOS")
+            capture("08-emergency-sos")
         }
         auth.signOut()
+    }
+
+    private fun capture(name: String) {
+        compose.waitForIdle()
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val directory = requireNotNull(InstrumentationRegistry.getArguments().getString("additionalTestOutputDir"))
+        val bitmap = requireNotNull(instrumentation.uiAutomation.takeScreenshot())
+        try {
+            val file = File(directory, "slides-$name.png")
+            file.parentFile?.mkdirs()
+            file.outputStream().use { check(bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)) }
+        } finally {
+            bitmap.recycle()
+        }
     }
 
     private fun assertPin(scenario: ActivityScenario<MainActivity>) {

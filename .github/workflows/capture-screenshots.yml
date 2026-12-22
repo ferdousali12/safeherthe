@@ -1,0 +1,90 @@
+name: Capture SafeHer presentation screenshots
+on:
+  push:
+    branches: [capture/safeher-semester-screens]
+
+permissions:
+  contents: read
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - uses: android-actions/setup-android@v4
+      - name: Install Android SDK
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Build and run unit tests
+        run: bash gradlew :app:assembleDebug :app:testDebugUnitTest
+      - name: Prepare local Firebase emulators
+        run: |
+          npm install --global firebase-tools@15
+          mkdir -p "${RUNNER_TEMP}/safeher-firebase"
+          cat <<'EOF' > "${RUNNER_TEMP}/safeher-firebase/firebase.json"
+          {
+            "firestore": { "rules": "firestore.rules" },
+            "emulators": {
+              "auth": { "port": 9099 },
+              "firestore": { "port": 8080 },
+              "ui": { "enabled": false }
+            }
+          }
+          EOF
+          cat <<'EOF' > "${RUNNER_TEMP}/safeher-firebase/firestore.rules"
+          rules_version = '2';
+          service cloud.firestore {
+            match /databases/{database}/documents {
+              match /users/{uid}/{path=**} {
+                allow read, write: if request.auth != null && request.auth.uid == uid;
+              }
+            }
+          }
+          EOF
+          cat <<'EOF' > "${RUNNER_TEMP}/safeher-android-test.sh"
+          set -euo pipefail
+          while true; do
+            adb emu geo fix 74.3587 31.5204
+            sleep 2
+          done >/dev/null &
+          location_feed=$!
+          trap 'kill "$location_feed" 2>/dev/null || true' EXIT
+          bash gradlew :app:connectedDebugAndroidTest --info -Pandroid.testInstrumentationRunnerArguments.firebaseEmulator=true
+          EOF
+      - name: Enable KVM
+        run: sudo chmod a+rw /dev/kvm
+      - name: Run Android smoke test
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          script: >-
+            firebase emulators:exec --config "${RUNNER_TEMP}/safeher-firebase/firebase.json"
+            --project demo-safeher --only auth,firestore
+            "bash '${RUNNER_TEMP}/safeher-android-test.sh'"
+      - name: Print failing Android assertions
+        if: failure()
+        run: |
+          python - <<'PY'
+          from pathlib import Path
+          from xml.etree import ElementTree as ET
+
+          for path in Path('app/build/outputs/androidTest-results').rglob('*.xml'):
+              for case in ET.parse(path).iter('testcase'):
+                  failure = case.find('failure')
+                  if failure is not None:
+                      print(case.get('classname'), case.get('name'))
+                      print(failure.text or failure.get('message', ''))
+          PY
+      - name: Upload app screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: SafeHer-semester-screenshots
+          path: app/build/outputs/connected_android_test_additional_output/**/slides-*.png
+          if-no-files-found: error
+          retention-days: 30
