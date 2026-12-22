@@ -31,8 +31,8 @@ import org.osmdroid.views.overlay.Marker
 
 @Composable
 fun OpenStreetMapCard(
-    latitude: Double,
-    longitude: Double,
+    latitude: Double?,
+    longitude: Double?,
     title: String = "Current Location",
     isLoading: Boolean = false,
     modifier: Modifier = Modifier,
@@ -45,12 +45,14 @@ fun OpenStreetMapCard(
     remember(context) {
         val prefs = context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE)
         Configuration.getInstance().load(context, prefs)
-        // Production User-Agent string adhering strictly to OSM Tile Usage Policy
-        Configuration.getInstance().userAgentValue = "SafeHer/1.0 (Android OS; contact@safeher.app; https://safeher.app)"
+        // Identify the app and link to its repository in tile requests.
+        Configuration.getInstance().userAgentValue = "SafeHer/1.0 (+https://github.com/ferdousali12/safeherthe)"
         true
     }
 
-    val hasValidLocation = latitude != 0.0 && longitude != 0.0
+    val point = if (latitude != null && longitude != null &&
+        latitude in -90.0..90.0 && longitude in -180.0..180.0
+    ) GeoPoint(latitude, longitude) else null
 
     Card(
         shape = RoundedCornerShape(16.dp),
@@ -104,7 +106,7 @@ fun OpenStreetMapCard(
             ) {
                 if (isLoading) {
                     CircularProgressIndicator(color = PrimaryPurple)
-                } else if (!hasValidLocation) {
+                } else if (point == null) {
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier.padding(16.dp)
@@ -112,7 +114,7 @@ fun OpenStreetMapCard(
                         Icon(Icons.Default.LocationOn, contentDescription = null, tint = TextSecondary, modifier = Modifier.size(36.dp))
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "GPS location unavailable.\nTap refresh button to fetch position.",
+                            text = "Location unavailable.\nTap refresh to try again.",
                             fontSize = 13.sp,
                             color = TextSecondary,
                             textAlign = TextAlign.Center
@@ -142,9 +144,9 @@ fun OpenStreetMapCard(
                         factory = { ctx ->
                             MapView(ctx).apply {
                                 setTileSource(TileSourceFactory.MAPNIK)
+                                if (lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)) onResume()
                                 setMultiTouchControls(true)
                                 controller.setZoom(16.0)
-                                val point = GeoPoint(latitude, longitude)
                                 controller.setCenter(point)
 
                                 val marker = Marker(this).apply {
@@ -160,11 +162,11 @@ fun OpenStreetMapCard(
                         },
                         update = { mapView ->
                             mapViewRef.value = mapView
-                            val point = GeoPoint(latitude, longitude)
 
                             // Update existing marker position instead of recreating all overlays (preserves user pan & zoom)
                             val marker = markerRef.value
                             if (marker != null) {
+                                if (marker.position != point) mapView.controller.setCenter(point)
                                 marker.position = point
                                 marker.setSnippet("Lat: $latitude, Lng: $longitude")
                             } else {
@@ -193,7 +195,7 @@ fun OpenStreetMapCard(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = if (hasValidLocation) "Lat: %.4f, Lng: %.4f".format(latitude, longitude) else "GPS Status: Waiting for fix",
+                    text = if (point != null) "Lat: %.4f, Lng: %.4f".format(point.latitude, point.longitude) else "GPS Status: Waiting for fix",
                     fontSize = 11.sp,
                     color = TextSecondary
                 )

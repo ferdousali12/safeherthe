@@ -58,8 +58,8 @@ fun HomeScreen(
 
     val displayName = if (isDemoMode) DemoManager.demoUser.fullName else (user?.fullName ?: "Ayesha")
 
-    var currentLat by remember { mutableDoubleStateOf(0.0) }
-    var currentLng by remember { mutableDoubleStateOf(0.0) }
+    var currentLat by remember { mutableStateOf<Double?>(null) }
+    var currentLng by remember { mutableStateOf<Double?>(null) }
     var isLocLoading by remember { mutableStateOf(false) }
 
     var showPermissionDialog by remember { mutableStateOf(false) }
@@ -67,18 +67,14 @@ fun HomeScreen(
     val fetchLocation = {
         scope.launch {
             isLocLoading = true
-            val hasPermission = ContextCompat.checkSelfPermission(
-                context,
-                Manifest.permission.ACCESS_FINE_LOCATION
-            ) == PackageManager.PERMISSION_GRANTED
+            val hasPermission = listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
+                .any { ContextCompat.checkSelfPermission(context, it) == PackageManager.PERMISSION_GRANTED }
 
             if (hasPermission) {
                 val locService = LocationService(context)
                 val loc = locService.getCurrentLocation()
-                if (loc != null) {
-                    currentLat = loc.latitude
-                    currentLng = loc.longitude
-                }
+                currentLat = loc?.latitude
+                currentLng = loc?.longitude
             } else {
                 showPermissionDialog = true
             }
@@ -91,9 +87,9 @@ fun HomeScreen(
     }
 
     val locationPermissionLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.RequestPermission()
-    ) { isGranted ->
-        if (isGranted) {
+        contract = ActivityResultContracts.RequestMultiplePermissions()
+    ) { grants ->
+        if (grants.values.any { it }) {
             fetchLocation()
         }
     }
@@ -348,7 +344,7 @@ fun HomeScreen(
                 onDismiss = { showPermissionDialog = false },
                 onGrant = {
                     showPermissionDialog = false
-                    locationPermissionLauncher.launch(Manifest.permission.ACCESS_FINE_LOCATION)
+                    locationPermissionLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
                 }
             )
         }

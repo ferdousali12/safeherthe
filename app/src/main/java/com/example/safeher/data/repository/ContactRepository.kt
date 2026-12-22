@@ -3,6 +3,9 @@ package com.example.safeher.data.repository
 import com.example.safeher.data.model.Contact
 import com.example.safeher.utils.FirebaseErrorMapper
 import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Source
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.tasks.await
 
 class ContactRepository {
@@ -50,6 +53,27 @@ class ContactRepository {
         } catch (e: Exception) {
             Result.failure(Exception(FirebaseErrorMapper.mapException(e)))
         }
+    }
+
+    suspend fun getEmergencyContacts(userId: String): List<Contact> {
+        val contacts = firestore?.collection("users")?.document(userId)?.collection("contacts")
+            ?: return emptyList()
+        // Firestore persists documents on Android. Bound the network wait on the emergency path.
+        val snapshot = try {
+            withTimeoutOrNull(2000) { contacts.get(Source.SERVER).await() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: try {
+            contacts.get(Source.CACHE).await()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            return emptyList()
+        }
+        return snapshot.documents.mapNotNull { it.toObject(Contact::class.java) }
+            .filter { it.phoneNumber.isNotBlank() }
     }
 
     suspend fun deleteContact(userId: String, contactId: String): Result<Unit> {

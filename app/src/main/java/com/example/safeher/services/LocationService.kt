@@ -6,6 +6,8 @@ import android.location.Location
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
+import android.os.SystemClock
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -19,21 +21,29 @@ class LocationService(private val context: Context) : LocationProvider {
 
     @SuppressLint("MissingPermission")
     override suspend fun getCurrentLocation(): Location? {
+        val request = CancellationTokenSource()
+        val fresh = try {
+            withTimeoutOrNull(5000) {
+                fusedLocationClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, request.token).await()
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } finally {
+            request.cancel()
+        }
+        if (fresh != null) return fresh
+
         return try {
-            val cancellationTokenSource = CancellationTokenSource()
-            val freshLocation = withTimeoutOrNull(5000) {
-                fusedLocationClient.getCurrentLocation(
-                    Priority.PRIORITY_HIGH_ACCURACY,
-                    cancellationTokenSource.token
-                ).await()
+            withTimeoutOrNull(1000) { fusedLocationClient.lastLocation.await() }?.takeIf {
+                val ageNanos = SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos
+                ageNanos in 0L..60_000_000_000L
             }
-            freshLocation ?: fusedLocationClient.lastLocation.await()
-        } catch (e: Exception) {
-            try {
-                fusedLocationClient.lastLocation.await()
-            } catch (_: Exception) {
-                null
-            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
         }
     }
 

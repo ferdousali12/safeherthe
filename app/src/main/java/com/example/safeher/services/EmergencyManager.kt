@@ -11,31 +11,28 @@ class EmergencyManager(
         context: Context,
         recipients: List<String>,
         preferredPhone: String?,
-        useDirectSms: Boolean = false,
-        onAlertCreated: (Double, Double, String) -> Unit
-    ) {
+        message: String = "EMERGENCY ALERT! I need immediate help.",
+        onAlertCreated: (Double?, Double?, String) -> Unit
+    ): String {
+        if (!preferredPhone.isNullOrBlank()) phoneCaller.makeCall(context, preferredPhone)
+
         val location = locationProvider.getCurrentLocation()
-        val lat = location?.latitude ?: 0.0
-        val lng = location?.longitude ?: 0.0
-        val mapsUrl = locationProvider.getGoogleMapsUrl(lat, lng)
-
-        onAlertCreated(lat, lng, mapsUrl)
-
-        val alertMessage = "EMERGENCY ALERT! I need immediate help. My live location: $mapsUrl"
-
-        if (recipients.isNotEmpty()) {
-            if (useDirectSms) {
-                val sent = smsSender.sendDirectSms(context, recipients, alertMessage)
-                if (!sent) {
-                    smsSender.sendSmsIntent(context, recipients, alertMessage)
-                }
-            } else {
-                smsSender.sendSmsIntent(context, recipients, alertMessage)
+        val locationText = location?.let {
+            "My location: ${locationProvider.getGoogleMapsUrl(it.latitude, it.longitude)}"
+        } ?: "Location unavailable"
+        val numbers = recipients.distinct()
+        val status = if (numbers.isEmpty()) {
+            "No trusted contacts available."
+        } else {
+            val pending = smsSender.sendDirectSms(context, numbers, "$message $locationText")
+            when {
+                pending.isEmpty() -> "SMS submitted to the phone for sending."
+                smsSender.sendSmsIntent(context, pending, "$message $locationText") ->
+                    "Open your messaging app to confirm any unsent texts."
+                else -> "Some texts could not be submitted. Call your trusted contacts."
             }
         }
-
-        if (!preferredPhone.isNullOrBlank()) {
-            phoneCaller.makeCall(context, preferredPhone)
-        }
+        onAlertCreated(location?.latitude, location?.longitude, locationText)
+        return status
     }
 }
