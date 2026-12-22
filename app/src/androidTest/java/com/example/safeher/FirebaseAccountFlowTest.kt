@@ -3,6 +3,8 @@ package com.example.safeher
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.FirebaseApp
@@ -41,7 +43,7 @@ class FirebaseAccountFlowTest {
         FirebaseFirestore.getInstance(firebase).useEmulator("10.0.2.2", 8080)
 
         val email = "safeher-${System.currentTimeMillis()}@example.test"
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForText("Get Started")
             compose.onNodeWithText("Get Started").performClick()
             compose.onNodeWithText("Don't have an account? Register").performScrollTo().performClick()
@@ -80,12 +82,12 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Edit medical details"))
             compose.onNodeWithText("Edit medical details").performClick()
             compose.onNodeWithTag("profile-blood-group").performTextInput("O+")
-            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Save medical details"))
-            compose.onNodeWithText("Save medical details").performClick()
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() &&
-                    compose.onAllNodesWithText("Save medical details").fetchSemanticsNodes().isEmpty()
+            scenario.onActivity { activity ->
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    .hide(WindowInsetsCompat.Type.ime())
             }
+            compose.onNodeWithText("Save medical details").performScrollTo().performClick()
+            waitForText("Edit medical details")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("O+"))
             compose.onNodeWithText("O+").assertIsDisplayed()
 
@@ -131,7 +133,7 @@ class FirebaseAccountFlowTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
             }
-        } catch (e: AssertionError) {
+        } catch (e: ComposeTimeoutException) {
             throw AssertionError("Expected '$text' on screen.\n${compose.onRoot().printToString()}", e)
         }
     }
