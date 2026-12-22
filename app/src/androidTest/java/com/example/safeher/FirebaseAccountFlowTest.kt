@@ -53,6 +53,17 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithText("Register").performScrollTo().performClick()
             waitForText("Home")
 
+            val map = hasTestTag("journey-map-view")
+            compose.onNodeWithTag("home-content").performScrollToNode(map)
+            compose.onNode(map).assertIsDisplayed()
+            compose.onNodeWithTag("home-content").performScrollToNode(hasText("Allow location access to show your position."))
+            compose.onNodeWithText("Allow location access to show your position.").assertIsDisplayed()
+
+            compose.onNodeWithText("Journey").performClick()
+            compose.onNode(map).performScrollTo().assertIsDisplayed()
+            compose.onNodeWithText("Allow location access to show your position.").performScrollTo().assertIsDisplayed()
+            compose.onNodeWithContentDescription("Back").performClick()
+
             compose.onNodeWithText("Profile").performClick()
             waitForText("Test Account")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Edit profile"))
