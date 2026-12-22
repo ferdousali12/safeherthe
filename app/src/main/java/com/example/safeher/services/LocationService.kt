@@ -6,17 +6,27 @@ import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationManager
+import android.os.Build
 import android.os.CancellationSignal
+import android.os.Looper
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
+import androidx.core.location.LocationListenerCompat
 import androidx.core.location.LocationManagerCompat
+import androidx.core.location.LocationRequestCompat
 import com.google.android.gms.location.CurrentLocationRequest
+import com.google.android.gms.location.LocationCallback
+import com.google.android.gms.location.LocationRequest
+import com.google.android.gms.location.LocationResult
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
 import com.google.android.gms.tasks.CancellationTokenSource
 import kotlin.coroutines.resume
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.awaitClose
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flow
@@ -48,7 +58,75 @@ class LocationService(private val context: Context) : LocationProvider {
     // Emergency messages have a shorter wait than an interactive map refresh.
     override suspend fun getCurrentLocation(): Location? = findLocation(6000L)
 
-    suspend fun getMapLocation(): Location? = findLocation(25_000L)
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeMapLocations(): Flow<Location> = merge(androidMapUpdates(), fusedMapUpdates())
+
+    @SuppressLint("MissingPermission")
+    private fun androidMapUpdates(): Flow<Location> = callbackFlow {
+        val locationManager = manager
+        if (locationManager == null || !hasPermission || !isLocationEnabled) {
+            close()
+            return@callbackFlow
+        }
+
+        val providers = buildList {
+            add(LocationManager.NETWORK_PROVIDER)
+            if (Build.VERSION.SDK_INT >= 31) add(LocationManager.FUSED_PROVIDER)
+            if (hasPrecisePermission) add(LocationManager.GPS_PROVIDER)
+        }.filter { it in locationManager.getProviders(true) }
+        if (providers.isEmpty()) {
+            close()
+            return@callbackFlow
+        }
+
+        val listener = LocationListenerCompat { fix -> trySend(fix) }
+        val request = LocationRequestCompat.Builder(3000L).setMinUpdateIntervalMillis(1000L).build()
+        for (provider in providers) {
+            try {
+                locationManager.getLastKnownLocation(provider)?.takeIf(::isRecent)?.let { trySend(it) }
+                LocationManagerCompat.requestLocationUpdates(
+                    locationManager, provider, request, ContextCompat.getMainExecutor(context), listener
+                )
+            } catch (_: SecurityException) {
+                // Android may revoke permission while the map is open.
+            } catch (_: IllegalArgumentException) {
+                // Continue with the providers available on this device.
+            }
+        }
+        awaitClose { runCatching { LocationManagerCompat.removeUpdates(locationManager, listener) } }
+    }
+
+    @SuppressLint("MissingPermission")
+    private fun fusedMapUpdates(): Flow<Location> = callbackFlow {
+        if (!hasPermission || !isLocationEnabled) {
+            close()
+            return@callbackFlow
+        }
+        val client = try {
+            LocationServices.getFusedLocationProviderClient(context)
+        } catch (_: RuntimeException) {
+            close()
+            return@callbackFlow
+        }
+        val priority = if (hasPrecisePermission) Priority.PRIORITY_HIGH_ACCURACY else Priority.PRIORITY_BALANCED_POWER_ACCURACY
+        val request = LocationRequest.Builder(priority, 3000L)
+            .setMinUpdateIntervalMillis(1000L)
+            .setMaxUpdateAgeMillis(60_000L)
+            .setWaitForAccurateLocation(false)
+            .build()
+        val callback = object : LocationCallback() {
+            override fun onLocationResult(result: LocationResult) {
+                result.lastLocation?.let { trySend(it) }
+            }
+        }
+        try {
+            client.requestLocationUpdates(request, callback, Looper.getMainLooper())
+                .addOnFailureListener { close() }
+        } catch (_: SecurityException) {
+            close()
+        }
+        awaitClose { runCatching { client.removeLocationUpdates(callback) } }
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private suspend fun findLocation(timeoutMillis: Long): Location? {
@@ -94,10 +172,7 @@ class LocationService(private val context: Context) : LocationProvider {
             val cancellation = CancellationSignal()
             continuation.invokeOnCancellation { cancellation.cancel() }
             try {
-                val recent = manager.getLastKnownLocation(provider)?.takeIf {
-                    val age = SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos
-                    age in 0L..60_000_000_000L
-                }
+                val recent = manager.getLastKnownLocation(provider)?.takeIf(::isRecent)
                 if (recent != null) {
                     continuation.resume(recent)
                 } else {
@@ -111,6 +186,9 @@ class LocationService(private val context: Context) : LocationProvider {
                 continuation.resume(null)
             }
         }
+
+    private fun isRecent(location: Location): Boolean =
+        SystemClock.elapsedRealtimeNanos() - location.elapsedRealtimeNanos in 0L..60_000_000_000L
 
     override fun getGoogleMapsUrl(lat: Double, lng: Double): String =
         "https://maps.google.com/?q=$lat,$lng"

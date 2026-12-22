@@ -5,19 +5,22 @@ import android.content.Intent
 import android.location.Location
 import android.net.Uri
 import android.provider.Settings
+import android.os.SystemClock
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.*
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.compose.LifecycleEventEffect
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
+import kotlinx.coroutines.delay
 import com.example.safeher.services.LocationService
 import kotlinx.coroutines.launch
 
 @Composable
 fun JourneyLocationCard(demo: Boolean) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
     val service = remember(context) { LocationService(context) }
     var location by remember(demo) { mutableStateOf<Location?>(null) }
     var loading by remember(demo) { mutableStateOf(false) }
@@ -25,24 +28,43 @@ fun JourneyLocationCard(demo: Boolean) {
     var enabled by remember(demo) { mutableStateOf(service.isLocationEnabled) }
     var permissionDenied by remember(demo) { mutableStateOf(false) }
 
+    var request by remember(demo) { mutableIntStateOf(0) }
+
     fun refresh() {
-        if (demo || loading) return
-        permitted = service.hasPermission
-        enabled = service.isLocationEnabled
-        if (!permitted || !enabled) {
-            location = null
-            return
-        }
-        permissionDenied = false
-        loading = true
-        scope.launch {
-            try {
-                location = service.getMapLocation()
-            } finally {
+        request++
+    }
+
+    LaunchedEffect(service, demo, request, lifecycle) {
+        if (demo) return@LaunchedEffect
+        lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+            permitted = service.hasPermission
+            enabled = service.isLocationEnabled
+            if (!permitted || !enabled) {
+                location = null
                 loading = false
-                permitted = service.hasPermission
-                enabled = service.isLocationEnabled
-                if (!permitted || !enabled) location = null
+                return@repeatOnLifecycle
+            }
+            permissionDenied = false
+            location = location?.takeIf {
+                SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos in 0L..60_000_000_000L
+            }
+            loading = location == null
+            val waitIndicator = launch {
+                delay(25_000L)
+                loading = false
+            }
+            try {
+                service.observeMapLocations().collect { fix ->
+                    val previous = location
+                    if (previous == null || fix.elapsedRealtimeNanos >= previous.elapsedRealtimeNanos) {
+                        location = fix
+                        loading = false
+                        waitIndicator.cancel()
+                    }
+                }
+            } finally {
+                waitIndicator.cancel()
+                loading = false
             }
         }
     }
@@ -52,14 +74,12 @@ fun JourneyLocationCard(demo: Boolean) {
         refresh()
     }
 
-    LifecycleEventEffect(Lifecycle.Event.ON_RESUME) { refresh() }
-
     val status = when {
         demo -> "Demo location"
         !permitted -> "Allow location access to show your position."
         !enabled -> "Turn on your phone’s location to show your position."
         loading -> "Finding your location…"
-        location == null -> "Location unavailable. Try refreshing near a window or outdoors."
+        location == null -> "No location fix yet. SafeHer is still waiting for your phone."
         else -> "Lat: %.4f, Lng: %.4f".format(location?.latitude, location?.longitude)
     }
     val action = when {

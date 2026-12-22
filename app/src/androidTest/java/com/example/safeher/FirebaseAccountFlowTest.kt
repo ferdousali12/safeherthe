@@ -1,8 +1,14 @@
 package com.example.safeher
 
+import android.Manifest
+import android.view.View
+import android.view.ViewGroup
+
 import androidx.compose.ui.test.*
 import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.test.core.app.ActivityScenario
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.google.firebase.FirebaseApp
@@ -10,6 +16,9 @@ import com.google.firebase.FirebaseOptions
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.firestore.FirebaseFirestore
 import org.junit.Assume.assumeTrue
+import org.junit.Assert.assertTrue
+import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.Marker
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -41,7 +50,7 @@ class FirebaseAccountFlowTest {
         FirebaseFirestore.getInstance(firebase).useEmulator("10.0.2.2", 8080)
 
         val email = "safeher-${System.currentTimeMillis()}@example.test"
-        ActivityScenario.launch(MainActivity::class.java).use {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             waitForText("Get Started")
             compose.onNodeWithText("Get Started").performClick()
             compose.onNodeWithText("Don't have an account? Register").performScrollTo().performClick()
@@ -62,6 +71,18 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithText("Journey").performClick()
             compose.onNode(map).performScrollTo().assertIsDisplayed()
             compose.onNodeWithText("Allow location access to show your position.").performScrollTo().assertIsDisplayed()
+
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_COARSE_LOCATION)
+            instrumentation.uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.ACCESS_FINE_LOCATION)
+            compose.onNodeWithContentDescription("Back").performClick()
+            compose.onNodeWithTag("home-content").performScrollToNode(map)
+            waitForText("Lat: 31.5204, Lng: 74.3587")
+            assertPin(scenario)
+
+            compose.onNodeWithText("Journey").performClick()
+            compose.onNode(map).performScrollTo().assertIsDisplayed()
+            waitForText("Lat: 31.5204, Lng: 74.3587")
+            assertPin(scenario)
             compose.onNodeWithContentDescription("Back").performClick()
 
             compose.onNodeWithText("Profile").performClick()
@@ -80,12 +101,12 @@ class FirebaseAccountFlowTest {
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Edit medical details"))
             compose.onNodeWithText("Edit medical details").performClick()
             compose.onNodeWithTag("profile-blood-group").performTextInput("O+")
-            compose.onNodeWithTag("profile-content").performScrollToNode(hasText("Save medical details"))
-            compose.onNodeWithText("Save medical details").performClick()
-            compose.waitUntil(15_000) {
-                compose.onAllNodesWithText("Saving…").fetchSemanticsNodes().isEmpty() &&
-                    compose.onAllNodesWithText("Save medical details").fetchSemanticsNodes().isEmpty()
+            scenario.onActivity { activity ->
+                WindowCompat.getInsetsController(activity.window, activity.window.decorView)
+                    .hide(WindowInsetsCompat.Type.ime())
             }
+            compose.onNodeWithText("Save medical details").performScrollTo().performClick()
+            waitForText("Edit medical details")
             compose.onNodeWithTag("profile-content").performScrollToNode(hasText("O+"))
             compose.onNodeWithText("O+").assertIsDisplayed()
 
@@ -95,12 +116,14 @@ class FirebaseAccountFlowTest {
             enter("contact-name", "Emergency Test")
             enter("contact-phone", "+12025550101")
             compose.onNodeWithText("Save Contact").performScrollTo().performClick()
-            waitForText("Emergency Test")
+            waitForText("Your safety circle")
+            compose.onNodeWithTag("contacts-content").performScrollToNode(hasContentDescription("Options for Emergency Test"))
             compose.onNodeWithContentDescription("Options for Emergency Test").performClick()
             compose.onNodeWithText("Edit contact").performClick()
             compose.onNodeWithTag("contact-phone").assertTextContains("+12025550101")
             compose.onNodeWithTag("contact-phone").performTextReplacement("+12025550102")
             compose.onNodeWithText("Save Changes").performScrollTo().performClick()
+            waitForText("Your safety circle")
             waitForText("+12025550102")
             compose.onNodeWithContentDescription("Back").performClick()
 
@@ -122,6 +145,27 @@ class FirebaseAccountFlowTest {
         auth.signOut()
     }
 
+    private fun assertPin(scenario: ActivityScenario<MainActivity>) {
+        scenario.onActivity { activity ->
+            val marker = findMap(activity.window.decorView)?.overlays?.filterIsInstance<Marker>()?.firstOrNull()
+            val point = marker?.position
+            assertTrue("The journey map has a marker at the injected coordinates",
+                point != null && kotlin.math.abs(point.latitude - 31.5204) < 0.0001 &&
+                    kotlin.math.abs(point.longitude - 74.3587) < 0.0001
+            )
+        }
+    }
+
+    private fun findMap(view: View): MapView? {
+        if (view is MapView) return view
+        if (view is ViewGroup) {
+            for (index in 0 until view.childCount) {
+                findMap(view.getChildAt(index))?.let { return it }
+            }
+        }
+        return null
+    }
+
     private fun enter(tag: String, value: String) {
         compose.onNodeWithTag(tag).performScrollTo().performTextInput(value)
     }
@@ -131,7 +175,7 @@ class FirebaseAccountFlowTest {
             compose.waitUntil(15_000) {
                 compose.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
             }
-        } catch (e: AssertionError) {
+        } catch (e: ComposeTimeoutException) {
             throw AssertionError("Expected '$text' on screen.\n${compose.onRoot().printToString()}", e)
         }
     }
